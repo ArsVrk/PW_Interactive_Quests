@@ -93,6 +93,7 @@ li.step:hover,li.step.on{background:var(--chip)}
 .mk.s{width:12px;height:12px;box-shadow:none}
 .mk.g{width:14px;height:14px;border-width:2px;background:#ffd75e;box-shadow:0 0 0 1px #fff8;cursor:pointer}
 .mk.g.hot{box-shadow:0 0 0 4px #fff}
+.mk.g.tr{background:#8de08a}
 .tq.done{opacity:.55;text-decoration:line-through}
 .mk .nn{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:700 12px/1.1 "PT Sans",sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 5px #000,0 0 2px #000;pointer-events:none;white-space:nowrap}
 .hide-n .nn{display:none}
@@ -251,11 +252,24 @@ function buildNpcs() {
   for (const n of npcs.values()) { const xs = n.given.concat(n.turn); n.r = top(xs, 'r'); n.z = top(xs, 'z'); }
 }
 const npcLink = (name, pos) => { const n = pos && npcByPos.get(`${name}|${pos[0]}|${pos[1]}`); return n ? `<button class="qlink" data-npc="${n.key}">${esc(name)}</button>` : esc(name); };
+// --- моби: збираємо з цілей квестів і кроків титулів (назва + рівень → квести, кроки титулів, усі точки появи)
+const mobs = new Map();
+function buildMobs() {
+  const get = (name, lvl) => {
+    const k = `${name}|${lvl || 0}`;
+    if (!mobs.has(k)) mobs.set(k, {key: k, name, level: lvl || 0, qs: [], steps: [], pts: [], seen: new Set()});
+    return mobs.get(k);
+  };
+  const add = (m, sp) => { for (const p of sp || []) { const id = p[0] + ',' + p[1]; if (!m.seen.has(id)) { m.seen.add(id); m.pts.push(p); } } };
+  for (const x of D.quests) for (const g of x.m) { const m = get(g[0], g[1]); if (!m.qs.includes(x)) m.qs.push(x); add(m, g[6] && g[6].length ? g[6] : g[5] ? [g[5]] : []); }
+  for (const c of D.chains) for (const st of c.steps) for (const [name, lvl, sp] of st.mobs || []) { const m = get(name, lvl); m.steps.push([c, st]); add(m, sp); }
+}
 let showItem = false;  // квести, що беруться з предмета («Оригінал», «Оракул»…), — сховані
 
 // --- вибірка за зоною / регіоном
 const zonesOfSel = () => !sel ? [] : sel.kind === 'z' ? [sel.id] : sel.kind === 'r' ? regById[sel.id].properties.zones : [];
 function questsAll() {
+  if (sel.kind === 'm') return mobs.get(sel.id).qs;
   if (sel.kind === 'n') return npcs.get(sel.id).given;
   if (sel.kind === 'out') return D.quests.filter(x => x.r == null);
   if (sel.kind === 'r') return D.quests.filter(x => x.r === sel.id);
@@ -316,8 +330,10 @@ function listView(q = '') {
     const goalHit = x => { const m = x.m.find(m => has(m[0])), i = x.i.find(i => has(i[0])); return m ? 'моб: ' + m[0] : i ? 'збір: ' + i[0] : ''; };
     const byGoal = D.quests.filter(x => !has(x.n) && goalHit(x)).sort((x, y) => x.l - y.l);
     const ns = [...npcs.values()].filter(n => has(n.name));
+    const ms = [...mobs.values()].filter(m => has(m.name)).sort((a, b) => b.qs.length + b.steps.length - a.qs.length - a.steps.length);
     found += sec('Квести', byName.slice(0, 40).map(x => qrow(x)), byName.length);
     found += sec('Квести за ціллю (моб, що збирати)', byGoal.slice(0, 40).map(x => qrow(x, goalHit(x))), byGoal.length);
+    found += sec('Моби', ms.slice(0, 30).map(m => `<button class="reg" data-mob="${esc(m.key)}"><b>${esc(m.name)}${m.level ? ' ' + m.level : ''}</b><small>${m.qs.length} кв. · ${m.steps.length} тит. · ${m.pts.length} точок</small></button>`), ms.length);
     found += sec('НПС', ns.slice(0, 30).map(n => `<button class="reg" data-npc="${n.key}"><b>${esc(n.name)}</b><small>${n.given.length + n.turn.length} кв.</small></button>`), ns.length);
     const ts = [];
     for (const c of D.chains) for (const st of c.steps) {
@@ -359,7 +375,7 @@ function qItem(x) {
 function questsTab(list) {
   const nItem = questsAll().filter(x => x.src).length;
   const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Квести з предметів (${nItem}) — «Оригінал», «Оракул» тощо: предмет падає з мобів рідко</label>` : '';
-  if (!list.length) return opt + '<p class="empty">Завдань 20–105 рівня тут немає.</p>';
+  if (!list.length) return opt + `<p class="empty">${sel && sel.kind === 'm' ? 'Завдань із цим мобом немає.' : 'Завдань 20–105 рівня тут немає.'}</p>`;
   const out = [opt]; let band = null;
   for (const x of list) {
     const b = x.l < 1 ? 'Без вимоги рівня' : x.l < 19 ? `Рівні ${Math.floor(x.l / 5) * 5 || 1}–${Math.floor(x.l / 5) * 5 + 4}` : x.l < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(x.l / 5) * 5}–${Math.floor(x.l / 5) * 5 + 4}`;
@@ -405,6 +421,11 @@ function select(kind, id, focus) {
     head = `<h2>${esc(p.name)}</h2><p class="zones">Регіон. Зони — клацніть, щоб вибрати одну:</p><div class="zl">` +
       p.zones.map(z => `<button data-zone="${z}">${esc(zoneById[z].properties.n)}</button>`).join('') + '</div>';
     head += npcListHtml(n => n.r === id);
+  } else if (kind === 'm') {
+    const m = mobs.get(id);
+    head = `<h2>${esc(m.name)}</h2><p class="zones">Моб${m.level ? ' · рівень ' + m.level : ''} · точок появи: ${m.pts.length}</p>` +
+      (m.steps.length ? `<details class="npcl" open><summary>Титули (${m.steps.length})</summary><div class="zl">` + m.steps.map(([c, st]) =>
+        `<button data-title="${c.n}.${st.k}">${esc(st.game || st.guide || 'крок ' + st.k)} · ланц. ${c.n}</button>`).join('') + '</div></details>' : '');
   } else if (kind === 'n') {
     const n = npcs.get(id), r = regById[n.r], z = zoneById[n.z];
     head = `<h2>${esc(n.name)}</h2><p class="zones">НПС${z ? ' · ' + esc(z.properties.n) : ''} ${btnXY(n.pos)}</p>` +
@@ -420,8 +441,15 @@ function select(kind, id, focus) {
     `<button data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.length})</button></div>` +
     `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
   drawMarks(qs, cs);
-  try { history.replaceState(null, '', '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
-  if (focus && kind === 'n') {
+  if (kind === 'm') for (const p of mobs.get(id).pts) {
+    L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
+      .bindTooltip(`${esc(mobs.get(id).name)}${mobs.get(id).level ? ' ' + mobs.get(id).level : ''}`, {direction: 'top', offset: [0, -4]});
+  }
+  try { history.replaceState(null, '', kind === 'm' ? location.pathname : '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
+  if (focus && kind === 'm') {
+    const pts = mobs.get(id).pts;
+    if (pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
+  } else if (focus && kind === 'n') {
     const ll = L.latLng(toLL(npcs.get(id).pos));
     map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.25), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
   } else if (focus && kind !== 'out') {
@@ -448,6 +476,18 @@ function drawMarks(qs, cs) {
       const hot = sel && sel.kind === 'n' && sel.id === n.key;
       L.marker(toLL(n.pos), {icon: icon('mk g' + (hot ? ' hot' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
         .bindTooltip(() => npcTip(n, xs), {direction: 'bottom', offset: [0, 8]})
+        .on('click', () => select('n', n.key, true));
+    }
+    // НПС, у яких лише здають квести (зелені): окремі позначки, щоб було видно, куди йти по нагороду
+    const byTurn = new Map();
+    for (const x of qs) {
+      const n = x.a && x.ap ? npcByPos.get(`${x.a}|${x.ap[0]}|${x.ap[1]}`) : null;
+      if (n && !byNpc.has(n)) { if (!byTurn.has(n)) byTurn.set(n, []); byTurn.get(n).push(x); }
+    }
+    for (const [n, xs] of byTurn) {
+      const hot = sel && sel.kind === 'n' && sel.id === n.key;
+      L.marker(toLL(n.pos), {icon: icon('mk g tr' + (hot ? ' hot' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
+        .bindTooltip(() => `<b>${esc(n.name)}</b><br><span class="dim">Здати тут:</span><br>` + xs.slice(0, 14).map(x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : '↩'} ${x.l} · ${esc(x.n)}</span>`).join('<br>') + (xs.length > 14 ? `<br><span class="dim">…ще ${xs.length - 14}</span>` : ''), {direction: 'bottom', offset: [0, 8]})
         .on('click', () => select('n', n.key, true));
     }
   } else {
@@ -544,6 +584,7 @@ $('#list').addEventListener('click', e => {
   if (!t) return;
   if (t.id === 'back') return sel && sel.kind === 'n' && regById[npcs.get(sel.id).r] ? select('r', npcs.get(sel.id).r, true) : listView($('#find').value);
   if (t.dataset.npc) { e.stopPropagation(); return select('n', t.dataset.npc, true); }
+  if (t.dataset.mob) { e.stopPropagation(); return select('m', t.dataset.mob, true); }
   if (t.dataset.title) { e.stopPropagation(); return gotoTitle(t.dataset.title); }
   if (t.dataset.goto) { e.stopPropagation(); return gotoQuest(+t.dataset.goto); }
   if (t.classList.contains('reg')) return t.dataset.r === 'out' ? select('out', 0, false) : select('r', +t.dataset.r, true);
@@ -676,6 +717,7 @@ $('#charbtn').onclick = e => {
 fetch('data.json').then(r => r.json()).then(d => {
   D = d;
   buildNpcs();
+  buildMobs();
   buildNpcDots();
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
   for (const c of D.chains) for (const st of c.steps) if (st.has_title) TK.add(c.n + '.' + st.k);
