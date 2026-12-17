@@ -447,7 +447,14 @@ function openQuest(id, pan) {
   if (!open) return;
   if (!pan) li.scrollIntoView({block: 'center', behavior: 'smooth'});
   const x = D.quests.find(q => q.id === id), pts = [];
-  for (const m of x.m) if (m[5]) { pts.push(m[5]); L.marker(toLL(m[5]), {icon: icon('mk mob', ''), zIndexOffset: 800}).addTo(qMarks).bindTooltip(`${esc(m[0])} ${m[1]}${m[2] ? ' ×' + m[2] : ''}`, {direction: 'top'}); }
+  for (const m of x.m) {   // усі точки появи моба (якщо їх нема — одна точка, куди веде автошлях)
+    const sp = m[6] && m[6].length ? m[6] : m[5] ? [m[5]] : [];
+    for (const p of sp) {
+      pts.push(p);
+      L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
+        .bindTooltip(`${esc(m[0])} ${m[1]}${m[2] ? ' ×' + m[2] : ''}`, {direction: 'top', offset: [0, -4]});
+    }
+  }
   for (const i of x.i) if (i[2]) { pts.push(i[2]); L.marker(toLL(i[2]), {icon: icon('mk mob', ''), zIndexOffset: 800}).addTo(qMarks).bindTooltip(`Збір: ${esc(i[0])} ×${i[1]}`, {direction: 'top'}); }
   if (x.ap) { pts.push(x.ap); L.marker(toLL(x.ap), {icon: icon('mk aw', '✓'), zIndexOffset: 900}).addTo(qMarks).bindTooltip(`Здати: ${esc(x.a)}`, {direction: 'top'}); }
   if (x.gp) pts.push(x.gp);
