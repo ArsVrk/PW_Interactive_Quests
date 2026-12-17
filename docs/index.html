@@ -68,7 +68,6 @@ h3{font:700 17px/1.25 Philosopher,Georgia,serif;margin:0;display:flex;gap:8px;al
 ol{list-style:none;margin:10px 0 0;padding:0}
 li.step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:8px 6px;border-radius:8px;cursor:pointer}
 li.step:hover,li.step.on{background:var(--chip)}
-li.step.away{opacity:.55}
 .num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#111;border:2px solid #000}
 .tt{font-weight:700}.tt .g{color:var(--mute);font-weight:400;font-size:14px}
 .bn{color:var(--acc);font-size:14px}.q{font-size:14px}
@@ -508,7 +507,18 @@ function gotoQuest(id) {  // посилання «після / далі»: ві�
   const li = document.querySelector(`.qs>li[data-q="${id}"]`);
   if (li) { li.classList.remove('on'); openQuest(id, false); li.scrollIntoView({block: 'center', behavior: 'smooth'}); }
 }
-function markStep(li) { document.querySelectorAll('.step.on').forEach(e => e.classList.remove('on')); li.classList.add('on'); }
+// крок титулу: підсвітити в списку й показати на мапі точки його мобів (червоні)
+function markStep(li) {
+  document.querySelectorAll('.step.on').forEach(e => e.classList.remove('on')); li.classList.add('on');
+  qMarks.clearLayers();
+  const c = D.chains.find(c => c.n == li.dataset.c), s = c && c.steps.find(s => s.k == li.dataset.k), pts = [];
+  for (const [name, lvl, sp] of (s && s.mobs) || []) for (const p of sp) {
+    pts.push(p);
+    L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
+      .bindTooltip(`${esc(name)}${lvl ? ' ' + lvl : ''}`, {direction: 'top', offset: [0, -4]});
+  }
+  return pts;
+}
 
 // --- події панелі
 $('#find').addEventListener('input', e => listView(e.target.value));
@@ -550,9 +560,10 @@ $('#list').addEventListener('click', e => {
     return;
   }
   if (t.classList.contains('step')) {
-    markStep(t);
+    const mobPts = markStep(t);
     const c = D.chains.find(c => c.n == t.dataset.c), s = c.steps.find(s => s.k == t.dataset.k);
-    if (s.pts.length) { const ll = L.latLng(toLL(s.pts[0])); map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.5), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
+    if (mobPts.length) { map.flyToBounds(L.latLngBounds(s.pts.concat(mobPts).map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
+    else if (s.pts.length) { const ll = L.latLng(toLL(s.pts[0])); map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.5), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
     return;
   }
   if (t.dataset.q) openQuest(+t.dataset.q, true);
