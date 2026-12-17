@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Інтерактивна мапа квестів PW</title>
+<meta name="claude:search" content="Інтерактивна мапа світу Perfect World з білими межами зон і регіонів. Праворуч панель зі списком регіонів; клік по зоні на мапі чи регіону в списку відкриває дві вкладки: завдання 20–105 рівня, що видаються там, і ланцюжки титулів, а на мапі з'являються точки NPC, монстрів і кроків. Мапу можна масштабувати й перетягувати. Схоже на атлас або путівник по квестах і титулах.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Philosopher:wght@700&family=PT+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4ecdc,#15110c);--panel:light-dark(#fbf6ea,#1d1711);--line:light-dark(#dccdb0,#3a2f22);
+--ink:light-dark(#2a2015,#efe4cf);--mute:light-dark(#6f604a,#b5a587);--acc:light-dark(#9a5d0c,#e6b45c);
+--chip:light-dark(#efe3c9,#2a2118)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "PT Sans",system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;background:#0d0b08;outline:none}
+aside{position:fixed;z-index:1000;top:72px;right:12px;bottom:12px;width:min(410px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px #0009;display:flex;flex-direction:column;overflow:hidden;transition:transform .25s ease,opacity .25s ease}
+body.closed aside{transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
+#tog{position:fixed;z-index:1001;top:72px;right:12px;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:22px;cursor:pointer;box-shadow:0 4px 16px #0008;display:none}
+body.closed #tog{display:block}
+#hide{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
+#hide:hover{background:var(--chip)}
+header{position:relative;padding-right:56px;display:flex;align-items:center;min-height:56px}
+.ptitle{font:700 17px Philosopher,Georgia,serif}
+header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+h1{font:700 26px/1.05 Philosopher,Georgia,serif;margin:0 0 4px}
+h2{font:700 24px/1.1 Philosopher,Georgia,serif;margin:4px 0 0}
+h3{font:700 17px/1.25 Philosopher,Georgia,serif;margin:0;display:flex;gap:8px;align-items:center}
+.sub{color:var(--mute);font-size:14px;margin:0}
+#find:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#list{overflow:auto;flex:1;padding:8px 10px 24px}
+.reg{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:8px 10px;border-radius:8px;cursor:pointer;min-height:44px}
+.reg:hover{background:var(--chip)}
+.reg b{flex:1}
+.reg small{color:var(--mute);white-space:nowrap}
+.chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.chip{font-size:13px;font-weight:700;color:#111;border-radius:999px;padding:1px 8px}
+.sep{color:var(--mute);font-size:14px;margin:16px 10px 6px}
+.lnk{border:0;background:none;color:var(--acc);font:700 15px "PT Sans",sans-serif;cursor:pointer;padding:4px 0;min-height:36px;text-align:left}
+.zl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.zl button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:2px 10px;font:14px "PT Sans",sans-serif;cursor:pointer;min-height:32px}
+.zl button:hover{background:var(--chip)}
+.tabs{display:flex;gap:6px;margin:12px 0 4px;position:sticky;top:-8px;background:var(--panel);padding:6px 0;z-index:1}
+.tabs button{flex:1;min-height:44px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);font:700 15px "PT Sans",sans-serif;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}
+.tabs button:disabled{opacity:.45;cursor:default}
+.lv{margin:14px 4px 4px;color:var(--mute);font-size:14px;font-weight:700}
+.qs{list-style:none;margin:0;padding:0}
+.qs>li{border-radius:8px;padding:8px 8px;cursor:pointer}
+.qs>li:hover,.qs>li.on{background:var(--chip)}
+.qh{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:start}
+.lvl{font-weight:700;font-size:14px;text-align:center;border-radius:6px;background:var(--line);padding:1px 0}
+.qn{font-weight:700}
+.qm{color:var(--mute);font-size:14px}
+.lock{color:var(--mute);font-size:14px}
+.qd{display:none;margin:6px 0 0 42px;font-size:14px}
+.on .qd{display:block}
+.qd p{margin:2px 0}
+.ti{color:var(--acc);font-weight:700}
+.cd{font:inherit;font-weight:700;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:0 6px;cursor:pointer}
+.chain{border-top:1px solid var(--line);padding:14px 4px 6px}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #000}
+.note{color:var(--mute);font-size:14px;margin:6px 0 0}
+.comp{margin:8px 0 2px;font-size:14px}.comp b{color:var(--acc)}
+ol{list-style:none;margin:10px 0 0;padding:0}
+li.step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:8px 6px;border-radius:8px;cursor:pointer}
+li.step:hover,li.step.on{background:var(--chip)}
+li.step.away{opacity:.55}
+.num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#111;border:2px solid #000}
+.tt{font-weight:700}.tt .g{color:var(--mute);font-weight:400;font-size:14px}
+.bn{color:var(--acc);font-size:14px}.q{font-size:14px}
+.todo{margin:4px 0 0;padding:0;list-style:none;font-size:14px;color:var(--mute)}
+.empty{color:var(--mute);margin:16px 4px}
+.leaflet-container{font:14px "PT Sans",sans-serif;background:#0d0b08}
+.leaflet-interactive:focus,.leaflet-container path:focus{outline:none}
+.who{display:flex;gap:8px;margin-top:8px}
+.who select{flex:1;font:15px "PT Sans",sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}
+.bd{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:0 7px;margin-left:4px;background:var(--line);color:var(--ink)}
+.bd.st{background:#7fd3a0;color:#10261a}
+.reg .st{font-size:12px;font-weight:700;color:#10261a;background:#7fd3a0;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.qlink{font:inherit;color:var(--acc);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.nc{color:var(--mute);font-style:italic}
+.opt{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);margin:8px 4px 0;cursor:pointer}
+.opt input{width:18px;height:18px;accent-color:var(--acc)}
+.lb{color:#fff;text-shadow:0 0 3px #000,0 0 6px #000,0 0 2px #000;white-space:nowrap;text-align:center;transform:translate(-50%,-50%);pointer-events:none;user-select:none}
+.lb.r{font:700 15px/1.1 Philosopher,Georgia,serif}
+.lb.r i{display:block;font:700 12px "PT Sans",sans-serif;font-style:normal;color:#ffe7a8}
+.lb.z{font:12px "PT Sans",sans-serif;opacity:.9}
+.hide-z .lb.z{display:none}
+.mk{width:24px;height:24px;border-radius:50%;border:2px solid #000;display:grid;place-items:center;font:700 12px "PT Sans",sans-serif;color:#111;box-shadow:0 0 0 2px #fff8;transform:translate(-50%,-50%)}
+.mk.s{width:12px;height:12px;box-shadow:none}
+.mk.g{width:14px;height:14px;border-width:2px;background:#ffd75e;box-shadow:0 0 0 1px #fff8;cursor:pointer}
+.mk.g.hot{box-shadow:0 0 0 4px #fff}
+.tq.done{opacity:.55;text-decoration:line-through}
+.mk .nn{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:700 12px/1.1 "PT Sans",sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 5px #000,0 0 2px #000;pointer-events:none;white-space:nowrap}
+.hide-n .nn{display:none}
+details.npcl{margin:10px 0 0}details.npcl summary{cursor:pointer;color:var(--acc);font-weight:700;min-height:32px}
+.mk.mob{width:14px;height:14px;background:#ff5a4a;border-color:#2a0000}
+.mk.aw{border-radius:6px;background:#7fd3ff}
+.mk.hot{box-shadow:0 0 0 4px #fff;z-index:1000}
+.leaflet-tooltip{font:14px "PT Sans",sans-serif}
+.leaflet-tooltip .dim{opacity:.6}
+.qd .dim{color:var(--mute);font-size:13px}
+.leaflet-top.leaflet-left{top:60px;left:4px}
+#top{position:fixed;z-index:1100;top:0;left:0;right:0;height:56px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 4px 20px #0008}
+.brand{font:700 22px/1 Philosopher,Georgia,serif;color:var(--ink);text-decoration:none;white-space:nowrap}
+#find{flex:1;max-width:560px;margin:0 auto 0 0;font:16px "PT Sans",sans-serif;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.cfgwrap{position:relative}#charwrap{margin-left:auto}
+#cfgbtn{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
+#cfgbtn:hover,#cfgbtn[aria-expanded=true]{background:var(--chip)}
+#cfg,#chars{position:absolute;right:0;top:48px;width:280px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px 10px;box-shadow:0 8px 32px #0009}
+#cfg[hidden],#chars[hidden]{display:none}
+#chars{width:340px;max-height:calc(100vh - 80px);overflow:auto}
+.cfgh{font:700 17px Philosopher,Georgia,serif;margin:0 0 6px}
+#charbtn{height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font:15px "PT Sans",sans-serif;cursor:pointer;padding:0 12px;display:flex;align-items:center;gap:6px;white-space:nowrap;max-width:46vw}
+#charbtn b{overflow:hidden;text-overflow:ellipsis}#charbtn small{color:var(--acc);font-weight:700;font-size:13px}
+#charbtn:hover,#charbtn[aria-expanded=true]{background:var(--chip)}
+.crow{display:flex;gap:4px;align-items:stretch;margin:2px 0}
+.crow>button{border:1px solid transparent;background:none;color:var(--ink);font:inherit;border-radius:8px;cursor:pointer;padding:6px 10px;text-align:left}
+.crow>.csel{flex:1;display:flex;flex-direction:column}.crow>button:hover{background:var(--chip)}
+.crow.on>.csel{border-color:var(--acc);background:var(--chip)}
+.crow small{color:var(--mute);font-size:13px}
+.cform label{display:block;font-size:14px;color:var(--mute);margin:8px 0 2px}
+.cform input,.cform select{width:100%;font:16px "PT Sans",sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.cact{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.cact button{flex:1;min-height:40px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);font:700 15px "PT Sans",sans-serif;cursor:pointer}
+.cact .pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}.cact .del{color:#e86a5a;flex:0 0 auto;padding:0 12px}
+.qh.ck{grid-template-columns:22px 34px minmax(0,1fr)}li.step.ck{grid-template-columns:22px 28px minmax(0,1fr)}
+.qdone:disabled{opacity:.35;cursor:not-allowed}
+.qdone,.sdone{width:18px;height:18px;margin:2px 0 0;accent-color:var(--acc);cursor:pointer}
+.qs>li.done .qn{text-decoration:line-through;opacity:.6}.qs>li.done .lvl{opacity:.5}
+li.step.done .tt{text-decoration:line-through;opacity:.6}
+.lk,.nc[data-tip]{cursor:help}
+#tip{position:fixed;z-index:3000;display:none;max-width:300px;background:#000d;color:#fff;font:14px/1.35 "PT Sans",sans-serif;padding:8px 10px;border-radius:8px;pointer-events:none;box-shadow:0 4px 16px #000a}
+@media(max-width:760px){#charbtn small{display:none}#charbtn{padding:0 9px}aside{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:48%}#tog{top:auto;bottom:12px;right:12px}.brand{font-size:16px;white-space:normal;line-height:1.05;max-width:104px}#top{gap:8px;padding:0 8px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<button id="tog" aria-label="Показати панель" title="Показати панель">☰</button>
+<div id="top">
+  <a class="brand" href="./">Інтерактивна мапа квестів PW</a>
+  <input id="find" type="search" placeholder="Пошук регіону, зони, завдання чи титулу" autocomplete="off" aria-label="Пошук">
+  <div class="cfgwrap" id="charwrap">
+    <button id="charbtn" aria-expanded="false" title="Персонажі та прогрес"><span aria-hidden="true">👤</span> <b id="charname">Без персонажа</b> <small id="charstat"></small></button>
+    <div id="chars" hidden></div>
+  </div>
+  <div class="cfgwrap">
+    <button id="cfgbtn" aria-label="Налаштування" aria-expanded="false" title="Налаштування">⚙</button>
+    <div id="cfg" hidden>
+      <p class="cfgh">Налаштування мапи</p>
+      <label class="opt"><input type="checkbox" data-k="borders"> Межі зон</label>
+      <p class="note">Коли межі сховані, зона підсвічується при наведенні курсора.</p>
+      <label class="opt"><input type="checkbox" data-k="regLabels"> Назви регіонів</label>
+      <label class="opt"><input type="checkbox" data-k="zoneLabels"> Назви зон</label>
+    </div>
+  </div>
+</div>
+<aside>
+  <header>
+    <button id="hide" aria-label="Сховати панель" title="Сховати панель">×</button>
+    <span class="ptitle">Регіони, завдання, титули</span>
+  </header>
+  <div id="list"><p class="empty">Завантаження…</p></div>
+</aside>
+<script src="leaflet.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col = n => `hsl(${(n * 222.5) % 360} 85% 60%)`;
+const COORD = /(Світ\s*—\s*)(\d{1,4})\s+(\d{1,4})\s*\((\d{1,3})\)/g;
+const toLL = p => [p[1], p[0]];
+const mapXY = p => `${Math.trunc((p[0] + 4000) / 10)} ${Math.trunc((p[1] + 5500) / 10)}`;
+let D, zoneLayer, regLayer, sel = null, tab = 'q', regById = {}, zoneById = {}, zoneLyr = {};
+
+// --- тайли: файли нумеруються від північно-західного кута світу (див. scripts/build_tiles.py), рівень = zoom + 5
+L.TileLayer.PW = L.TileLayer.extend({
+  getTileUrl(c) {
+    const s = 2 ** c.z;
+    return L.Util.template(this._url, {z: c.z + 5, x: c.x - Math.floor(-4096 * s / 256), y: c.y - Math.floor(-5632 * s / 256)});
+  }
+});
+L.TileLayer.PW.addInitHook(function () {
+  // збій мережі не лишає чорного квадрата: тайл перезавантажується до 3 разів
+  this.on('tileerror', e => {
+    const t = e.tile; t._try = (t._try || 0) + 1;
+    if (t._try <= 3) setTimeout(() => { t._base = t._base || t.src.split('?')[0]; t.src = t._base + '?r=' + t._try; }, 300 * t._try + Math.random() * 300);
+  });
+});
+L.TileLayer.PW.include({
+  // вантажимо ще й кільце тайлів за межами екрана, щоб при панорамуванні вони вже були готові
+  _getTiledPixelBounds(center) {
+    const b = L.GridLayer.prototype._getTiledPixelBounds.call(this, center), e = (this.options.edgeTiles || 0) * this.getTileSize().x;
+    return e ? L.bounds(b.min.subtract([e, e]), b.max.add([e, e])) : b;
+  }
+});
+L.tileLayer = (u, o) => new L.TileLayer.PW(u, o);
+const panelPad = () => (document.body.classList.contains('closed') || innerWidth <= 760) ? [0, 0] : [430, 0];
+const map = L.map('map', {crs: L.CRS.Simple, minZoom: -5, maxZoom: 1, zoomSnap: 0.25, zoomDelta: 0.5,
+  wheelPxPerZoomLevel: 90, renderer: L.canvas({padding: 0.6}), attributionControl: false, boxZoom: false});
+const regLabels = L.layerGroup(), zoneLabels = L.layerGroup(), marks = L.layerGroup().addTo(map), qMarks = L.layerGroup().addTo(map);
+const icon = (cls, html, bg) => L.divIcon({className: '', html: `<div class="${cls}"${bg ? ` style="background:${bg}"` : ''}>${html}</div>`, iconSize: [0, 0]});
+
+// --- налаштування (зберігаються в браузері)
+const cfg = {borders: true, regLabels: false, zoneLabels: false};
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('pw-cfg') || '{}')); } catch (e) {}
+function applyCfg() {
+  for (const [k, g] of [['regLabels', regLabels], ['zoneLabels', zoneLabels]]) cfg[k] ? g.addTo(map) : g.remove();
+  if (zoneLayer) restyle();
+}
+$('#cfgbtn').onclick = e => { const o = $('#cfg').hidden; $('#cfg').hidden = !o; if (o) { $('#chars').hidden = true; $('#charbtn').setAttribute('aria-expanded', false); } e.currentTarget.setAttribute('aria-expanded', o); };
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('#charwrap')) return;
+  $('#chars').hidden = true; $('#charbtn').setAttribute('aria-expanded', false);
+  if (!e.target.closest('.cfgwrap')) { $('#cfg').hidden = true; $('#cfgbtn').setAttribute('aria-expanded', false); }
+});
+for (const i of document.querySelectorAll('#cfg input')) {
+  i.checked = cfg[i.dataset.k];
+  i.onchange = () => { cfg[i.dataset.k] = i.checked; try { localStorage.setItem('pw-cfg', JSON.stringify(cfg)); } catch (e) {} applyCfg(); };
+}
+
+// --- лінії: товщина за масштабом; вибране — зона або регіон
+const isSel = (kind, id) => sel && sel.kind === kind && sel.id === id;
+const inSelRegion = f => sel && sel.kind === 'r' && f.properties.r === sel.id;
+function zw() { const z = map.getZoom(); return z < -2.5 ? .6 : z < -1.5 ? .9 : 1.4; }
+function styleZone(f) {
+  const on = isSel('z', f.properties.id), inR = inSelRegion(f), w = zw();
+  return {color: '#fff', weight: on ? 3.5 : inR ? w + 1 : w, opacity: on || inR ? 1 : cfg.borders ? .8 : 0, fillColor: '#fff',
+    fillOpacity: on ? .16 : inR ? .12 : 0};
+}
+function restyle() { zoneLayer.setStyle(styleZone); $('#map').classList.toggle('hide-z', map.getZoom() < -1.25); $('#map').classList.toggle('hide-n', map.getZoom() < -1); }
+// --- НПС: збираємо з квестів (видає — з id, здати — за назвою й місцем)
+const npcs = new Map(), npcByPos = new Map(), qNpc = new Map();
+function buildNpcs() {
+  const at = (name, pos, id) => {
+    const k = `${name}|${pos[0]}|${pos[1]}`;
+    let n = npcByPos.get(k);
+    if (!n) { n = {key: String(id || 'a' + npcByPos.size), id, name, pos, given: [], turn: [], r: null, z: null}; npcByPos.set(k, n); npcs.set(n.key, n); }
+    return n;
+  };
+  for (const x of D.quests) {
+    if (x.g && x.gp) { const n = at(x.g, x.gp, x.gi); n.given.push(x); qNpc.set(x.id, n); }
+    if (x.a && x.ap) at(x.a, x.ap, 0).turn.push(x);
+  }
+  const top = (xs, f) => { const c = new Map(); for (const x of xs) if (x[f] != null) c.set(x[f], (c.get(x[f]) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
+  for (const n of npcs.values()) { const xs = n.given.concat(n.turn); n.r = top(xs, 'r'); n.z = top(xs, 'z'); }
+}
+const npcLink = (name, pos) => { const n = pos && npcByPos.get(`${name}|${pos[0]}|${pos[1]}`); return n ? `<button class="qlink" data-npc="${n.key}">${esc(name)}</button>` : esc(name); };
+let showItem = false;  // квести, що беруться з предмета («Оригінал», «Оракул»…), — сховані
+
+// --- вибірка за зоною / регіоном
+const zonesOfSel = () => !sel ? [] : sel.kind === 'z' ? [sel.id] : sel.kind === 'r' ? regById[sel.id].properties.zones : [];
+function questsAll() {
+  if (sel.kind === 'n') return npcs.get(sel.id).given;
+  if (sel.kind === 'out') return D.quests.filter(x => x.r == null);
+  if (sel.kind === 'r') return D.quests.filter(x => x.r === sel.id);
+  return D.quests.filter(x => x.z === sel.id);
+}
+// --- клас / стать персонажа: квести, недоступні вибраному, ховаються
+const CLS = ['Воїн', 'Маг', 'Шаман', 'Друїд', 'Перевертень', 'Вбивця', 'Лучник', 'Жрець', 'Страж', 'Містик'];
+const RACE = {'Воїн/Маг': 'Люди', 'Шаман/Вбивця': 'Амфібії', 'Друїд/Перевертень': 'Зооморфи', 'Лучник/Жрець': 'Сіди', 'Страж/Містик': 'Древні'};
+const RACE_CLS = {'Воїн/Маг': [0, 1], 'Шаман/Вбивця': [2, 5], 'Друїд/Перевертень': [3, 4], 'Лучник/Жрець': [6, 7], 'Страж/Містик': [8, 9]};
+// --- персонажі: зберігаються в браузері (localStorage); прогрес — виконані квести й отримані титули
+let store = {list: [], cur: null};
+try { const j = JSON.parse(localStorage.getItem('pw-chars') || 'null'); if (j && Array.isArray(j.list)) store = j; } catch (e) {}
+const saveStore = () => { try { localStorage.setItem('pw-chars', JSON.stringify(store)); } catch (e) {} };
+const curChar = () => store.list.find(c => c.id === store.cur) || null;
+let me = {cls: '', sex: 0};
+const setMe = () => { const c = curChar(); me = c ? {cls: String(c.cls), sex: c.sex} : {cls: '', sex: 0}; };
+setMe();
+const isDone = x => !!curChar()?.q[x.id];
+const isTitleDone = (c, s) => !!curChar()?.t[c + '.' + s];
+// усі квести видно; відмітити можна лише ті, що підходять персонажу за класом, статтю й расою (canMark)
+const okForMe = (x, m) => (m.cls === '' || !x.cl.length || x.cl.includes(+m.cls)) && (!m.sex || !x.sx || x.sx === +m.sex);
+const raceOk = (x, m) => m.cls === '' || !x.rc.length || x.rc.some(r => RACE_CLS[r].includes(+m.cls));
+const canMark = (x, m) => okForMe(x, m) && raceOk(x, m);
+const okFor = () => true;   // показуємо всі квести; чужі персонажу лише блокуються (canMark)
+const questsSel = () => questsAll().filter(x => (showItem || !x.src) && okFor(x));
+function chainsSel() {
+  if (sel.kind === 'out') return [];
+  const zs = new Set(zonesOfSel());
+  return D.chains.filter(c => c.steps.some(s => s.zs.some(z => zs.has(z))));
+}
+
+function listView(q = '') {
+  sel = null; restyle(); marks.clearLayers(); qMarks.clearLayers();
+  q = q.trim().toLowerCase();
+  const hit = r => {
+    if (!q) return true;
+    const p = r.properties;
+    return p.name.toLowerCase().includes(q) || p.zones.some(z => zoneById[z].properties.n.toLowerCase().includes(q))
+      || D.quests.some(x => x.r === p.id && (x.n + ' ' + x.g).toLowerCase().includes(q))
+      || D.chains.some(c => c.region === p.id && (c.name.toLowerCase().includes(q) || c.steps.some(s => (s.game + ' ' + s.guide).toLowerCase().includes(q))));
+  };
+  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
+    const races = [...new Set(rq.flatMap(x => x.rc))].filter(rc => rq.filter(x => x.rc.includes(rc)).length >= 5).map(rc => RACE[rc]);
+    return `<button class="reg" data-r="${p.id}"><b>${esc(p.name)}</b>` + (races.length ? `<span class="st">старт: ${esc(races.join(', '))}</span>` : '') +
+      (p.chains.length ? `<span class="chips">${p.chains.map(n => `<span class="chip" style="background:${col(n)}">${n}</span>`).join('')}</span>` : '') +
+      `<small>${curChar() ? nd + '/' : ''}${nq} зав.</small></button>`; };
+  const rs = D.regions.filter(hit);
+  const a = rs.filter(r => r.properties.chains.length), b = rs.filter(r => !r.properties.chains.length);
+  const nOut = D.quests.filter(x => x.r == null && (!q || x.n.toLowerCase().includes(q))).length;
+  $('#list').innerHTML = (a.length ? '<p class="sep">Регіони з титулами</p>' + a.map(row).join('') : '') +
+    (b.length ? '<p class="sep">Інші регіони</p>' + b.map(row).join('') : '') +
+    (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
+    '<p class="empty">Нічого не знайдено</p>';
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+}
+
+const btnXY = p => `<button class="cd" data-x="${p[0]}" data-z="${p[1]}">${mapXY(p)}</button>`;
+function qItem(x) {
+  const goal = x.m.map(m => `${esc(m[0])} ${m[1]}${m[2] ? ' ×' + m[2] : ''}${m[3] ? ` → ${m[4] || ''} предм.` : ''}${m[5] ? ' ' + btnXY(m[5]) : ''}`)
+    .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
+  const nx = x.then.map(id => D.quests.find(q => q.id === id)).filter(Boolean);
+  const who = x.src ? `з предмета «${esc(x.src[1])}»` : esc(x.g || 'видається автоматично');
+  const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
+  const ck = !!curChar(), lockR = ck && !canMark(x, me);
+  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ' disabled title="Квест іншої раси, класу чи статі: у лічильник не йде"' : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl">${x.l}</span><div><div class="qn">${esc(x.n)}</div>` +
+    `<div class="qm">${esc(x.c)} · ${who}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
+    x.rc.map(r => `<span class="bd st">старт: ${esc(RACE[r] || r)}</span>`).join('') +
+    (x.cl.length && x.cl.length < 10 ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
+    (x.sx ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
+    (x.pre.length && !preDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
+    `<div class="qd">` +
+    (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
+    (x.gp ? `<p>Видає: ${npcLink(x.g, x.gp)} ${btnXY(x.gp)}</p>` : '') +
+    (x.a ? `<p>Здати: ${npcLink(x.a, x.ap)}${x.ap ? ' ' + btnXY(x.ap) : ''}</p>` : '') +
+    (goal.length ? `<p>Ціль: ${goal.join('; ')}</p>` : '') +
+    x.t.map(t => `<p class="ti">⚔ Титул «${esc(t[1])}» (ланц. ${t[0]}) — ті самі моби: ${esc(t[2])}</p>`).join('') +
+    (nx.length ? `<p>↳ далі: ${nx.map(n => go(n.id, n.n) + ` (${n.l})`).join(', ')}</p>` : '') + `</div></li>`;
+}
+function questsTab(list) {
+  const nItem = questsAll().filter(x => x.src).length;
+  const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Квести з предметів (${nItem}) — «Оригінал», «Оракул» тощо: предмет падає з мобів рідко</label>` : '';
+  if (!list.length) return opt + '<p class="empty">Завдань 20–105 рівня тут немає.</p>';
+  const out = [opt]; let band = null;
+  for (const x of list) {
+    const b = x.l < 1 ? 'Без вимоги рівня' : x.l < 19 ? `Рівні ${Math.floor(x.l / 5) * 5 || 1}–${Math.floor(x.l / 5) * 5 + 4}` : x.l < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(x.l / 5) * 5}–${Math.floor(x.l / 5) * 5 + 4}`;
+    if (b !== band) { if (band) out.push('</ul>'); out.push(`<p class="lv">${b}</p><ul class="qs">`); band = b; }
+    out.push(qItem(x));
+  }
+  return out.join('') + '</ul>';
+}
+function todoHtml(t) {
+  return esc(t).replace(COORD, (m, a, X, Y, h) => `${a}<button class="cd" data-x="${X * 10 - 4000}" data-z="${Y * 10 - 5500}">${X} ${Y}</button> (${h})`);
+}
+function titlesTab(cs) {
+  if (!cs.length) return '<p class="empty">Кроків ланцюжків титулів із гайду тут немає.</p>';
+  const zs = new Set(zonesOfSel());
+  return cs.map(c => `<section class="chain"><h3><span class="dot" style="background:${col(c.n)}"></span>Ланцюжок ${c.n}: ${esc(c.name)}</h3>` +
+    (c.note.length ? `<p class="note">${c.note.map(esc).join(' ')}</p>` : '') +
+    c.complex.map(x => `<p class="comp">Збірний титул: <b>${esc(x.name)}</b>${x.bonus ? ' · ' + esc(x.bonus) : ''}</p>`).join('') +
+    `<ol>${c.steps.map(s => `<li class="step${s.zs.some(z => zs.has(z)) ? '' : ' away'}${curChar() ? ' ck' : ''}${isTitleDone(c.n, s.k) ? ' done' : ''}" data-c="${c.n}" data-k="${s.k}">${curChar() ? (s.has_title ? `<input type="checkbox" class="sdone" aria-label="Титул отримано"${isTitleDone(c.n, s.k) ? ' checked' : ''}>` : '<span></span>') : ''}<span class="num" style="background:${col(c.n)}">${s.k}</span><div>` +
+      `<div class="tt">${esc(s.game || s.guide || (s.has_title ? 'Титул' : 'Проміжний квест'))}` +
+      (s.game && s.guide && s.guide !== s.game ? ` <span class="g">(у гайді: ${esc(s.guide)})</span>` : '') + '</div>' +
+      (s.bonus ? `<div class="bn">${esc(s.bonus)}</div>` : '') +
+      `<div class="q">Завдання: ${esc(s.quests.join(', ') || '—')}${s.note ? ' · ' + esc(s.note) : ''}</div>` +
+      `<ul class="todo">${s.todo.map(t => `<li>${todoHtml(t)}</li>`).join('')}</ul></div></li>`).join('')}</ol></section>`).join('');
+}
+
+const npcListHtml = f => {
+  const ns = [...npcs.values()].filter(f).sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+  return ns.length ? `<details class="npcl"><summary>НПС (${ns.length})</summary><div class="zl">${ns.map(n => `<button data-npc="${n.key}">${esc(n.name)}</button>`).join('')}</div></details>` : '';
+};
+function turnHtml() {   // у картці НПС: квести, які тут здають, але видають в іншого
+  if (!sel || sel.kind !== 'n') return '';
+  const t = npcs.get(sel.id).turn.filter(x => okFor(x) && (showItem || !x.src));
+  return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
+}
+function select(kind, id, focus) {
+  sel = {kind, id}; restyle(); qMarks.clearLayers();
+  const qs = questsSel(), cs = chainsSel();
+  if (!cs.length && tab === 't') tab = 'q';
+  let head;
+  if (kind === 'out') head = `<h2>Поза головним світом</h2><p class="zones">Завдання, у яких NPC і цілі — в інстансах або без місця на мапі світу.</p>`;
+  else if (kind === 'r') {
+    const p = regById[id].properties;
+    head = `<h2>${esc(p.name)}</h2><p class="zones">Регіон. Зони — клацніть, щоб вибрати одну:</p><div class="zl">` +
+      p.zones.map(z => `<button data-zone="${z}">${esc(zoneById[z].properties.n)}</button>`).join('') + '</div>';
+    head += npcListHtml(n => n.r === id);
+  } else if (kind === 'n') {
+    const n = npcs.get(id), r = regById[n.r], z = zoneById[n.z];
+    head = `<h2>${esc(n.name)}</h2><p class="zones">НПС${z ? ' · ' + esc(z.properties.n) : ''} ${btnXY(n.pos)}</p>` +
+      (r ? `<p class="zones"><button class="lnk" data-reg="${n.r}">Регіон «${esc(r.properties.name)}» →</button></p>` : '');
+  } else {
+    const p = zoneById[id].properties, r = regById[p.r];
+    head = `<h2>${esc(p.n)}</h2>` + (r ? `<p class="zones"><button class="lnk" data-reg="${p.r}">Показати всі зони поруч →</button></p>` : '') +
+      npcListHtml(n => n.z === id);
+  }
+  const backTxt = kind === 'n' && regById[npcs.get(id).r] ? '← ' + esc(regById[npcs.get(id).r].properties.name) : '← Усі регіони';
+  $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
+    `<div class="tabs"><button data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${qs.length})</button>` +
+    `<button data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.length})</button></div>` +
+    `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
+  drawMarks(qs, cs);
+  try { history.replaceState(null, '', '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
+  if (focus && kind === 'n') {
+    const ll = L.latLng(toLL(npcs.get(id).pos));
+    map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.25), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
+  } else if (focus && kind !== 'out') {
+    const zs = kind === 'r' ? regById[id].properties.zones : [id];
+    const b = zs.reduce((acc, z) => acc ? acc.extend(zoneLyr[z].getBounds()) : L.latLngBounds(zoneLyr[z].getBounds().getSouthWest(), zoneLyr[z].getBounds().getNorthEast()), null);
+    if (b) map.flyToBounds(b, {padding: [30, 30], duration: .6});
+  }
+}
+// квест розблоковано, якщо всі попередні виконані поточним персонажем
+const preDone = x => x.pre.length > 0 && x.pre.every(p => curChar()?.q[p[0]]);
+const locked = x => x.pre.length > 0 && !preDone(x);
+function npcTip(n, xs) {
+  const line = x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : locked(x) ? '🔒' : '•'} ${x.l} · ${esc(x.n)}</span>`;
+  const sorted = xs.slice().sort((a, b) => isDone(a) - isDone(b) || locked(a) - locked(b) || a.l - b.l);
+  return `<b>${esc(n.name)}</b>` + (xs.length ? '<br>' + sorted.slice(0, 14).map(line).join('<br>') + (xs.length > 14 ? `<br><span class="dim">…ще ${xs.length - 14}</span>` : '') : '');
+}
+function drawMarks(qs, cs) {
+  marks.clearLayers();
+  if (tab === 'q') {
+    const byNpc = new Map();
+    for (const x of qs) { const n = qNpc.get(x.id); if (n) { if (!byNpc.has(n)) byNpc.set(n, []); byNpc.get(n).push(x); } }
+    if (sel && sel.kind === 'n' && !byNpc.has(npcs.get(sel.id))) byNpc.set(npcs.get(sel.id), []);
+    for (const [n, xs] of byNpc) {
+      const hot = sel && sel.kind === 'n' && sel.id === n.key;
+      L.marker(toLL(n.pos), {icon: icon('mk g' + (hot ? ' hot' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
+        .bindTooltip(() => npcTip(n, xs), {direction: 'bottom', offset: [0, 8]})
+        .on('click', () => select('n', n.key, true));
+    }
+  } else {
+    for (const c of cs) for (const s of c.steps) s.pts.forEach((p, i) => {
+      L.marker(toLL(p), {icon: icon(i ? 'mk s' : 'mk', i ? '' : s.k, col(c.n)), zIndexOffset: i ? 0 : 500}).addTo(marks)
+        .bindTooltip(`Ланц. ${c.n}, крок ${s.k}: ${esc(s.game || s.guide || 'проміжний квест')}`, {direction: 'top'})
+        .on('click', () => { const li = document.querySelector(`.step[data-c="${c.n}"][data-k="${s.k}"]`); if (li) { markStep(li); li.scrollIntoView({block: 'center', behavior: 'smooth'}); } });
+    });
+  }
+}
+function openQuest(id, pan) {
+  const li = document.querySelector(`.qs>li[data-q="${id}"]`);
+  document.querySelectorAll('.qs>li.on').forEach(e => e !== li && e.classList.remove('on'));
+  qMarks.clearLayers();
+  if (!li) return;
+  const open = !li.classList.contains('on') || !pan;
+  li.classList.toggle('on', open);
+  if (!open) return;
+  if (!pan) li.scrollIntoView({block: 'center', behavior: 'smooth'});
+  const x = D.quests.find(q => q.id === id), pts = [];
+  for (const m of x.m) if (m[5]) { pts.push(m[5]); L.marker(toLL(m[5]), {icon: icon('mk mob', ''), zIndexOffset: 800}).addTo(qMarks).bindTooltip(`${esc(m[0])} ${m[1]}${m[2] ? ' ×' + m[2] : ''}`, {direction: 'top'}); }
+  for (const i of x.i) if (i[2]) { pts.push(i[2]); L.marker(toLL(i[2]), {icon: icon('mk mob', ''), zIndexOffset: 800}).addTo(qMarks).bindTooltip(`Збір: ${esc(i[0])} ×${i[1]}`, {direction: 'top'}); }
+  if (x.ap) { pts.push(x.ap); L.marker(toLL(x.ap), {icon: icon('mk aw', '✓'), zIndexOffset: 900}).addTo(qMarks).bindTooltip(`Здати: ${esc(x.a)}`, {direction: 'top'}); }
+  if (x.gp) pts.push(x.gp);
+  if (pan && pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.3), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5});
+}
+function gotoQuest(id) {  // посилання «після / далі»: відкрити квест, за потреби — у його зоні
+  const x = D.quests.find(q => q.id === id);
+  if (!x) return;
+  if (x.src && !showItem) showItem = true;
+  tab = 'q';
+  if (!(sel && questsSel().some(q => q.id === id))) {
+    if (x.z != null) select('z', x.z, true); else if (x.r != null) select('r', x.r, true); else select('out', 0, false);
+  } else select(sel.kind, sel.id, false);
+  const li = document.querySelector(`.qs>li[data-q="${id}"]`);
+  if (li) { li.classList.remove('on'); openQuest(id, false); li.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+}
+function markStep(li) { document.querySelectorAll('.step.on').forEach(e => e.classList.remove('on')); li.classList.add('on'); }
+
+// --- події панелі
+$('#find').addEventListener('input', e => listView(e.target.value));
+const refresh = () => { setMe(); updateChar(); if (!D) return; if (sel) select(sel.kind, sel.id, false); else listView($('#find').value); };
+$('#list').addEventListener('change', e => { if (e.target.id === 'showItem') { showItem = e.target.checked; select(sel.kind, sel.id, false); } });
+$('#list').addEventListener('click', e => {
+  const tp = e.target.closest('[data-tip]');
+  if (tp) { e.stopPropagation(); return showTip(tp); }
+  const c = curChar();
+  if (c && e.target.classList.contains('qdone')) {
+    e.stopPropagation();
+    const li = e.target.closest('li'), id = li.dataset.q;
+    if (e.target.checked) c.q[id] = 1; else delete c.q[id];
+    li.classList.toggle('done', e.target.checked); saveStore(); updateChar(); return;
+  }
+  if (c && e.target.classList.contains('sdone')) {
+    e.stopPropagation();
+    const li = e.target.closest('li'), key = li.dataset.c + '.' + li.dataset.k;
+    if (e.target.checked) c.t[key] = 1; else delete c.t[key];
+    li.classList.toggle('done', e.target.checked); saveStore(); updateChar(); return;
+  }
+  const t = e.target.closest('button,li.step,.qs>li');
+  if (!t) return;
+  if (t.id === 'back') return sel && sel.kind === 'n' && regById[npcs.get(sel.id).r] ? select('r', npcs.get(sel.id).r, true) : listView($('#find').value);
+  if (t.dataset.npc) { e.stopPropagation(); return select('n', t.dataset.npc, true); }
+  if (t.dataset.goto) { e.stopPropagation(); return gotoQuest(+t.dataset.goto); }
+  if (t.classList.contains('reg')) return t.dataset.r === 'out' ? select('out', 0, false) : select('r', +t.dataset.r, true);
+  if (t.dataset.zone) return select('z', +t.dataset.zone, true);
+  if (t.dataset.reg) return select('r', +t.dataset.reg, true);
+  if (t.dataset.t) { tab = t.dataset.t; return select(sel.kind, sel.id, false); }
+  if (t.classList.contains('cd')) {
+    e.stopPropagation();
+    const p = [+t.dataset.x, +t.dataset.z];
+    map.flyTo(toLL(p), Math.max(map.getZoom(), 0), {duration: .5});
+    const pin = L.marker(toLL(p), {icon: icon('mk hot', '')}).addTo(qMarks);
+    setTimeout(() => qMarks.removeLayer(pin), 2500);
+    try { navigator.clipboard.writeText(t.textContent.trim()); } catch (er) {}
+    return;
+  }
+  if (t.classList.contains('step')) {
+    markStep(t);
+    const c = D.chains.find(c => c.n == t.dataset.c), s = c.steps.find(s => s.k == t.dataset.k);
+    if (s.pts.length) { const ll = L.latLng(toLL(s.pts[0])); map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.5), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
+    return;
+  }
+  if (t.dataset.q) openQuest(+t.dataset.q, true);
+});
+
+// --- панель: ховається, щоб мапа була на весь екран
+const setPanel = open => { document.body.classList.toggle('closed', !open); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
+$('#hide').onclick = () => setPanel(false);
+$('#tog').onclick = () => setPanel(true);
+try { if (localStorage.getItem('panel') === '0') document.body.classList.add('closed'); } catch (e) {}
+
+// --- підказка (для 🔒 та «не рахується»): працює і при наведенні, і при дотику
+const tipEl = Object.assign(document.createElement('div'), {id: 'tip'}); document.body.append(tipEl);
+function showTip(el) {
+  tipEl.textContent = el.dataset.tip; tipEl.style.display = 'block';
+  const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  tipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  tipEl.style.top = (r.bottom + h + 12 > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+}
+const hideTip = () => { tipEl.style.display = 'none'; };
+document.addEventListener('mouseover', e => { const el = e.target.closest('[data-tip]'); el ? showTip(el) : hideTip(); });
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); el ? showTip(el) : hideTip(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('[data-tip]')) hideTip(); });
+$('#list').addEventListener('scroll', hideTip);
+
+// --- панель персонажів
+const SEX = ['', 'чоловіча', 'жіноча'];
+let charForm = null;   // null — список; 'new' або id — форма
+let QK = new Map(), TK = new Set();
+function stats(c) {
+  let q = 0, t = 0;
+  const m = {cls: String(c.cls), sex: c.sex};
+  for (const id in c.q) { const x = QK.get(+id); if (x && canMark(x, m)) q++; }
+  for (const k in c.t) if (TK.has(k)) t++;
+  return {q, t};
+}
+function updateChar() {
+  const c = curChar();
+  $('#charname').textContent = c ? c.name : 'Без персонажа';
+  if (D && c) { const st = stats(c); $('#charstat').textContent = `✓${st.q} · 🏆${st.t}`; } else $('#charstat').textContent = '';
+  renderChars();
+}
+function renderChars() {
+  const box = $('#chars');
+  if (charForm) {
+    const c = charForm === 'new' ? null : store.list.find(x => x.id === charForm);
+    box.innerHTML = `<p class="cfgh">${c ? 'Персонаж' : 'Новий персонаж'}</p><div class="cform">` +
+      `<label for="cfName">Ім’я</label><input id="cfName" maxlength="24" value="${esc(c ? c.name : '')}" placeholder="Наприклад, Мій воїн">` +
+      `<label for="cfCls">Клас</label><select id="cfCls">${CLS.map((n, i) => `<option value="${i}"${c && c.cls === i ? ' selected' : ''}>${n}</option>`).join('')}</select>` +
+      `<label for="cfSex">Стать</label><select id="cfSex"><option value="1"${c && c.sex === 1 ? ' selected' : ''}>Чоловіча</option><option value="2"${c && c.sex === 2 ? ' selected' : ''}>Жіноча</option></select>` +
+      `<div class="cact"><button class="pri" data-ca="save">Зберегти</button><button data-ca="cancel">Скасувати</button>${c ? '<button class="del" data-ca="del" title="Видалити персонажа">🗑</button>' : ''}</div></div>`;
+    return;
+  }
+  box.innerHTML = '<p class="cfgh">Персонажі</p>' + (store.list.length ? store.list.map(c => {
+    const st = D ? stats(c) : {q: 0, t: 0};
+    return `<div class="crow${c.id === store.cur ? ' on' : ''}"><button class="csel" data-ca="pick" data-id="${c.id}"><b>${esc(c.name)}</b><small>${CLS[c.cls]} · ${SEX[c.sex]} · ✓${st.q} завд. · 🏆${st.t} тит.</small></button>` +
+      `<button data-ca="edit" data-id="${c.id}" title="Змінити" aria-label="Змінити">✎</button></div>`;
+  }).join('') : '<p class="note">Створіть персонажа — тоді квести, недоступні його класу й статі, сховаються, а виконані можна буде відмічати.</p>') +
+    `<div class="cact"><button class="pri" data-ca="new">＋ Новий персонаж</button></div>` +
+    (store.cur ? '<div class="cact"><button data-ca="none">Без персонажа</button></div>' : '') +
+    '<p class="note">Прогрес зберігається лише в цьому браузері.</p>';
+}
+$('#chars').addEventListener('click', e => {
+  const b = e.target.closest('button[data-ca]');
+  if (!b) return;
+  const a = b.dataset.ca, id = b.dataset.id;
+  if (a === 'new') charForm = 'new';
+  else if (a === 'edit') charForm = id;
+  else if (a === 'cancel') charForm = null;
+  else if (a === 'pick') { store.cur = id; saveStore(); refresh(); }
+  else if (a === 'none') { store.cur = null; saveStore(); refresh(); }
+  else if (a === 'save') {
+    const v = {name: $('#cfName').value.trim() || 'Персонаж', cls: +$('#cfCls').value, sex: +$('#cfSex').value};
+    if (charForm === 'new') { const c = {id: 'c' + Date.now().toString(36), q: {}, t: {}, ...v}; store.list.push(c); store.cur = c.id; }
+    else Object.assign(store.list.find(x => x.id === charForm), v);
+    charForm = null; saveStore(); refresh();
+  } else if (a === 'del') {
+    const c = store.list.find(x => x.id === charForm);
+    if (c && confirm(`Видалити персонажа «${c.name}» разом із прогресом?`)) {
+      store.list = store.list.filter(x => x !== c); if (store.cur === c.id) store.cur = store.list[0]?.id ?? null;
+      charForm = null; saveStore(); refresh();
+    }
+  }
+  renderChars();
+});
+$('#charbtn').onclick = e => {
+  const o = $('#chars').hidden; $('#chars').hidden = !o; e.currentTarget.setAttribute('aria-expanded', o);
+  if (o) { $('#cfg').hidden = true; charForm = store.list.length ? null : 'new'; renderChars(); }
+};
+
+// --- дані
+fetch('data.json').then(r => r.json()).then(d => {
+  D = d;
+  buildNpcs();
+  QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
+  for (const c of D.chains) for (const st of c.steps) if (st.has_title) TK.add(c.n + '.' + st.k);
+  updateChar();
+  const b = L.latLngBounds(D.bounds);
+  const WB = [[-5632, -4096], [5632, 4096]];
+  // підкладка: грубий рівень (весь світ — 24 малі тайли) видно, поки не підвантажились чіткі, тож чорних плям немає
+  L.tileLayer('tiles/{z}/{x}/{y}.webp', {tileSize: 256, minNativeZoom: -3, maxNativeZoom: -3, minZoom: -5, maxZoom: 1,
+    bounds: WB, noWrap: true, zIndex: 1}).addTo(map);
+  L.tileLayer('tiles/{z}/{x}/{y}.webp', {tileSize: 256, minNativeZoom: -5, maxNativeZoom: 0, minZoom: -5, maxZoom: 1,
+    bounds: WB, noWrap: true, keepBuffer: 6, zIndex: 2, edgeTiles: 1}).addTo(map);
+  map.setMaxBounds(b.pad(.15));
+  map.fitBounds(b, {paddingTopLeft: [0, 60], paddingBottomRight: panelPad()});
+  for (const f of D.zones) zoneById[f.properties.id] = f;
+  for (const f of D.regions) regById[f.properties.id] = f;
+  zoneLayer = L.geoJSON({type: 'FeatureCollection', features: D.zones}, {style: styleZone,
+    onEachFeature: (f, l) => {
+      zoneLyr[f.properties.id] = l;
+      const r = regById[f.properties.r];
+      l.on('click', () => select('z', f.properties.id, false));
+      l.on('mouseover', () => { if (!isSel('z', f.properties.id)) l.setStyle(cfg.borders ? {fillOpacity: .08} : {opacity: .9, fillOpacity: .12}); });
+      l.on('mouseout', () => l.setStyle(styleZone(f)));
+      l.bindTooltip(esc(f.properties.n), {sticky: true, direction: 'top', offset: [0, -8]});
+    }}).addTo(map);
+  for (const f of D.regions) {
+    const p = f.properties;
+    L.marker([p.lz, p.lx], {icon: icon('lb r', esc(p.name) + (p.chains.length ? `<i>ланц. ${p.chains.join(', ')}</i>` : '')), interactive: false, keyboard: false}).addTo(regLabels);
+  }
+  for (const f of D.zones) {
+    const p = f.properties;
+    if (p.a < 40000 || D.regions.some(r => r.properties.name === p.n)) continue;
+    L.marker([p.lz, p.lx], {icon: icon('lb z', esc(p.n)), interactive: false, keyboard: false}).addTo(zoneLabels);
+  }
+  D.regions.sort((a, b) => (b.properties.chains.length > 0) - (a.properties.chains.length > 0) || (a.properties.chains[0] ?? 99) - (b.properties.chains[0] ?? 99) || a.properties.name.localeCompare(b.properties.name, 'uk'));
+  map.on('zoomend', restyle); applyCfg();
+  const m = /^#(?:(r|z)(\d+)|(out)|n(\w+))$/.exec(location.hash);
+  if (m && m[3]) select('out', 0, false);
+  else if (m && m[4] && npcs.has(m[4])) select('n', m[4], true);
+  else if (m && (m[1] === 'r' ? regById[+m[2]] : zoneById[+m[2]])) select(m[1], +m[2], true);
+  else listView();
+}).catch(e => { $('#list').innerHTML = `<p class="empty">Не вдалося завантажити дані: ${esc(e)}</p>`; });
+}
+</script>
+</body>
+</html>
