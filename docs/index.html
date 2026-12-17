@@ -306,7 +306,29 @@ function listView(q = '') {
   const rs = D.regions.filter(hit);
   const a = rs.filter(r => r.properties.chains.length), b = rs.filter(r => !r.properties.chains.length);
   const nOut = D.quests.filter(x => x.r == null && (!q || x.n.toLowerCase().includes(q))).length;
-  $('#list').innerHTML = (a.length ? '<p class="sep">Регіони з титулами</p>' + a.map(row).join('') : '') +
+  // пошук за всім: квести, ціль квесту (моб / що збирати), НПС, титули (назва, ціль, моби)
+  let found = '';
+  if (q.length >= 2) {
+    const has = t => String(t ?? '').toLowerCase().includes(q);
+    const where = x => x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : 'поза світом';
+    const qrow = (x, extra) => `<button class="reg" data-goto="${x.id}"><b>${esc(x.n)}</b><small>${extra ? esc(extra) + ' · ' : ''}${x.l} · ${esc(x.g || 'авто')} · ${esc(where(x))}</small></button>`;
+    const sec = (title, rows, total) => rows.length ? `<p class="sep">${title} (${rows.length}${total > rows.length ? '+' : ''})</p>` + rows.join('') : '';
+    const byName = D.quests.filter(x => has(x.n)).sort((x, y) => x.l - y.l);
+    const goalHit = x => { const m = x.m.find(m => has(m[0])), i = x.i.find(i => has(i[0])); return m ? 'моб: ' + m[0] : i ? 'збір: ' + i[0] : ''; };
+    const byGoal = D.quests.filter(x => !has(x.n) && goalHit(x)).sort((x, y) => x.l - y.l);
+    const ns = [...npcs.values()].filter(n => has(n.name));
+    found += sec('Квести', byName.slice(0, 40).map(x => qrow(x)), byName.length);
+    found += sec('Квести за ціллю (моб, що збирати)', byGoal.slice(0, 40).map(x => qrow(x, goalHit(x))), byGoal.length);
+    found += sec('НПС', ns.slice(0, 30).map(n => `<button class="reg" data-npc="${n.key}"><b>${esc(n.name)}</b><small>${n.given.length + n.turn.length} кв.</small></button>`), ns.length);
+    const ts = [];
+    for (const c of D.chains) for (const st of c.steps) {
+      const text = [c.name, st.game, st.guide, st.bonus, st.note, ...st.quests, ...st.todo, ...c.complex.map(k => k.name)].join(' ');
+      if (has(text)) ts.push({c, st, byName: has(st.game) || has(st.guide) || has(c.name)});
+    }
+    ts.sort((x, y) => y.byName - x.byName || x.c.n - y.c.n || x.st.k - y.st.k);
+    found += sec('Титули', ts.slice(0, 40).map(({c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b>${esc(st.game || st.guide || 'Проміжний квест')}</b><small>ланц. ${c.n} ${esc(c.name)} · крок ${st.k}</small></button>`), ts.length);
+  }
+  $('#list').innerHTML = found + (a.length ? '<p class="sep">Регіони з титулами</p>' + a.map(row).join('') : '') +
     (b.length ? '<p class="sep">Інші регіони</p>' + b.map(row).join('') : '') +
     (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
     '<p class="empty">Нічого не знайдено</p>';
@@ -467,6 +489,14 @@ function openQuest(id, pan) {
   if (x.gp) pts.push(x.gp);
   if (pan && pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.3), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5});
 }
+function gotoTitle(key) {   // з пошуку: відкрити крок титулу в його регіоні, вкладка «Титули»
+  const [n, k] = key.split('.').map(Number), c = D.chains.find(c => c.n === n), st = c.steps.find(s => s.k === k);
+  tab = 't';
+  const zid = st.zs.find(z => z != null);
+  if (regById[c.region]) select('r', c.region, true); else if (zid != null) select('z', zid, true);
+  const li = document.querySelector(`.step[data-c="${n}"][data-k="${k}"]`);
+  if (li) { li.classList.remove('away'); markStep(li); li.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+}
 function gotoQuest(id) {  // посилання «після / далі»: відкрити квест, за потреби — у його зоні
   const x = D.quests.find(q => q.id === id);
   if (!x) return;
@@ -504,6 +534,7 @@ $('#list').addEventListener('click', e => {
   if (!t) return;
   if (t.id === 'back') return sel && sel.kind === 'n' && regById[npcs.get(sel.id).r] ? select('r', npcs.get(sel.id).r, true) : listView($('#find').value);
   if (t.dataset.npc) { e.stopPropagation(); return select('n', t.dataset.npc, true); }
+  if (t.dataset.title) { e.stopPropagation(); return gotoTitle(t.dataset.title); }
   if (t.dataset.goto) { e.stopPropagation(); return gotoQuest(+t.dataset.goto); }
   if (t.classList.contains('reg')) return t.dataset.r === 'out' ? select('out', 0, false) : select('r', +t.dataset.r, true);
   if (t.dataset.zone) return select('z', +t.dataset.zone, true);
