@@ -91,9 +91,10 @@ li.step:hover,li.step.on{background:var(--chip)}
 .hide-z .lb.z{display:none}
 .mk{width:24px;height:24px;border-radius:50%;border:2px solid #000;display:grid;place-items:center;font:700 12px "PT Sans",sans-serif;color:#111;box-shadow:0 0 0 2px #fff8;transform:translate(-50%,-50%)}
 .mk.s{width:12px;height:12px;box-shadow:none}
-.mk.g{width:14px;height:14px;border-width:2px;background:#ffd75e;box-shadow:0 0 0 1px #fff8;cursor:pointer}
+.mk.g{width:14px;height:14px;border-width:2px;background:#ff7a00;box-shadow:0 0 0 1px #fff8;cursor:pointer}
 .mk.g.hot{box-shadow:0 0 0 4px #fff}
-.mk.g.tr{background:#8de08a}
+.mk.g.tr{background:#ff3fa4}
+.mk.g.dn{background:#ffd75e}
 .tq.done{opacity:.55;text-decoration:line-through}
 .mk .nn{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:700 12px/1.1 "PT Sans",sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 5px #000,0 0 2px #000;pointer-events:none;white-space:nowrap}
 .hide-n .nn{display:none}
@@ -158,7 +159,7 @@ li.step.done .tt{text-decoration:line-through;opacity:.6}
       <label class="opt"><input type="checkbox" data-k="zoneLabels"> Назви зон</label>
       <label class="opt"><input type="checkbox" data-k="allNpc"> Усі НПС (бета)</label>
       <label class="opt"><input type="checkbox" data-k="allMobs"> Усі моби (бета)</label>
-      <p class="note">Блакитні точки — усі НПС світу, наведіть курсор, щоб побачити ім’я. З’являються при наближенні.</p>
+      <p class="note">Жовті точки — усі НПС світу, наведіть курсор, щоб побачити ім’я. З’являються при наближенні.</p>
     </div>
   </div>
 </div>
@@ -250,7 +251,16 @@ function buildNpcs() {
     if (x.a && x.ap) at(x.a, x.ap, 0).turn.push(x);
   }
   for (const [id, name, pts] of D.npcs || []) {   // НПС без квестів теж доступні для вибору (з пошуку, з титулів, з мапи)
-    if (!npcs.has(String(id))) npcs.set(String(id), {key: String(id), id, name, pos: pts[0], given: [], turn: [], r: null, z: null});
+    const k = String(id);
+    let cur = npcs.get(k);
+    // той самий НПС, у якого квести лише здають (без id в даних квестів): зливаємо в одну картку
+    const twin = [...npcs.values()].find(e => e !== cur && !e.id && e.name === name && pts.some(p => Math.abs(p[0] - e.pos[0]) < 15 && Math.abs(p[1] - e.pos[1]) < 15));
+    if (twin) {
+      npcs.delete(twin.key);
+      if (cur) cur.turn.push(...twin.turn); else { twin.key = k; twin.id = id; npcs.set(k, twin); cur = twin; }
+      for (const [pk, v] of npcByPos) if (v === twin) npcByPos.set(pk, cur);
+    }
+    if (!cur) npcs.set(k, {key: k, id, name, pos: pts[0], given: [], turn: [], r: null, z: null});
   }
   const top = (xs, f) => { const c = new Map(); for (const x of xs) if (x[f] != null) c.set(x[f], (c.get(x[f]) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
   for (const n of npcs.values()) { const xs = n.given.concat(n.turn); n.r = top(xs, 'r'); n.z = top(xs, 'z'); }
@@ -337,7 +347,7 @@ function chainsSel() {
 }
 
 function listView(q = '') {
-  sel = null; restyle(); marks.clearLayers(); qMarks.clearLayers();
+  sel = null; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
   q = q.trim().toLowerCase();
   const hit = r => {
     if (!q) return true;
@@ -463,9 +473,7 @@ function select(kind, id, focus) {
     head += npcListHtml(n => n.r === id);
   } else if (kind === 'm') {
     const m = mobs.get(id);
-    const givers = [...new Set(m.qs.map(x => qNpc.get(x.id)).filter(Boolean))];
-    head = `<h2>${esc(m.name)}</h2><p class="zones">Моб${m.level ? ' · рівень ' + m.level : ''} · точок появи: ${m.pts.length}</p>` +
-      (givers.length ? `<p class="zones">Квести видають: ${givers.map(n => `<button class="qlink" data-npc="${n.key}">${esc(n.name)}</button>`).join(', ')}</p>` : '');
+    head = `<h2>${esc(m.name)}</h2><p class="zones">Моб${m.level ? ' · рівень ' + m.level : ''} · точок появи: ${m.pts.length}</p>`;
   } else if (kind === 'n') {
     const n = npcs.get(id), r = regById[n.r], z = zoneById[n.z];
     head = `<h2>${esc(n.name)}</h2><p class="zones">НПС${z ? ' · ' + esc(z.properties.n) : ''} ${btnXY(n.pos)}</p>` +
@@ -501,6 +509,12 @@ function select(kind, id, focus) {
 // квест розблоковано, якщо всі попередні виконані поточним персонажем
 const preDone = x => x.pre.length > 0 && x.pre.every(p => curChar()?.q[p[0]]);
 const locked = x => x.pre.length > 0 && !preDone(x);
+// усі доступні персонажу квести НПС виконані — його позначка жовта, як у звичайних НПС
+function allDone(xs) {
+  if (!curChar()) return false;
+  const mine = xs.filter(x => canMark(x, me));
+  return mine.length > 0 && mine.every(isDone);
+}
 function npcTip(n, xs) {
   const line = x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : locked(x) ? '🔒' : '•'} ${x.l} · ${esc(x.n)}</span>`;
   const sorted = xs.slice().sort((a, b) => isDone(a) - isDone(b) || locked(a) - locked(b) || a.l - b.l);
@@ -508,13 +522,15 @@ function npcTip(n, xs) {
 }
 function drawMarks(qs, cs) {
   marks.clearLayers();
+  const drawn = [];
   if (tab === 'q') {
     const byNpc = new Map();
     for (const x of qs) { const n = qNpc.get(x.id); if (n) { if (!byNpc.has(n)) byNpc.set(n, []); byNpc.get(n).push(x); } }
     if (sel && sel.kind === 'n' && !byNpc.has(npcs.get(sel.id))) byNpc.set(npcs.get(sel.id), []);
     for (const [n, xs] of byNpc) {
+      drawn.push(n.pos);
       const hot = sel && sel.kind === 'n' && sel.id === n.key;
-      L.marker(toLL(n.pos), {icon: icon('mk g' + (hot ? ' hot' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
+      L.marker(toLL(n.pos), {icon: icon('mk g' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
         .bindTooltip(() => npcTip(n, xs), {direction: 'bottom', offset: [0, 8]})
         .on('click', () => select('n', n.key, true));
     }
@@ -525,8 +541,9 @@ function drawMarks(qs, cs) {
       if (n && !byNpc.has(n)) { if (!byTurn.has(n)) byTurn.set(n, []); byTurn.get(n).push(x); }
     }
     for (const [n, xs] of byTurn) {
+      drawn.push(n.pos);
       const hot = sel && sel.kind === 'n' && sel.id === n.key;
-      L.marker(toLL(n.pos), {icon: icon('mk g tr' + (hot ? ' hot' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
+      L.marker(toLL(n.pos), {icon: icon('mk g tr' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
         .bindTooltip(() => `<b>${esc(n.name)}</b><br><span class="dim">Здати тут:</span><br>` + xs.slice(0, 14).map(x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : '↩'} ${x.l} · ${esc(x.n)}</span>`).join('<br>') + (xs.length > 14 ? `<br><span class="dim">…ще ${xs.length - 14}</span>` : ''), {direction: 'bottom', offset: [0, 8]})
         .on('click', () => select('n', n.key, true));
     }
@@ -537,6 +554,7 @@ function drawMarks(qs, cs) {
         .on('click', () => { const li = document.querySelector(`.step[data-c="${c.n}"][data-k="${s.k}"]`); if (li) { markStep(li); li.scrollIntoView({block: 'center', behavior: 'smooth'}); } });
     });
   }
+  refreshNpcDots(drawn);
 }
 function openQuest(id, pan) {
   const li = document.querySelector(`.qs>li[data-q="${id}"]`);
@@ -617,7 +635,9 @@ $('#list').addEventListener('click', e => {
     e.stopPropagation();
     const li = e.target.closest('li'), id = li.dataset.q;
     if (e.target.checked) c.q[id] = 1; else delete c.q[id];
-    li.classList.toggle('done', e.target.checked); saveStore(); updateChar(); return;
+    li.classList.toggle('done', e.target.checked); saveStore(); updateChar();
+    if (sel) { marks.clearLayers(); drawMarks(questsSel(), chainsSel()); }
+    return;
   }
   if (c && e.target.classList.contains('sdone')) {
     e.stopPropagation();
@@ -661,15 +681,31 @@ function syncNpcLayer() {
   const on = cfg.allNpc && map.getZoom() >= -2.5;
   if (on && !map.hasLayer(npcDots)) npcDots.addTo(map); else if (!on && map.hasLayer(npcDots)) npcDots.remove();
 }
+const npcDotList = [];   // {c: кружечок, n: НПС | undefined, p: точка}
+// колір точки НПС за роллю: видає квести — помаранчевий, лише приймає — рожевий, інакше або все виконано — жовтий
+function npcDotColor(n) {
+  const xs = n ? (n.given.length ? n.given : n.turn) : [];
+  if (!xs.length || allDone(xs)) return '#ffd75e';
+  return n.given.length ? '#ff7a00' : '#ff3fa4';
+}
 function buildNpcDots() {
   for (const [id, name, pts] of D.npcs || []) {
     const q = npcs.get(String(id)), nq = q ? q.given.length + q.turn.length : 0;
     for (const p of pts) {
-      const c = L.circleMarker(toLL(p), {radius: 4, color: '#0b1b2b', weight: 1.5, fillColor: '#7fd3ff', fillOpacity: 1});
+      const c = L.circleMarker(toLL(p), {radius: 6, color: '#000', weight: 2, fillColor: '#ffd75e', fillOpacity: 1});
       c.bindTooltip(esc(name) + (nq ? ` <span class="dim">· квестів: ${nq}</span>` : ''), {direction: 'top', offset: [0, -4]});
       if (q) c.on('click', () => select('n', q.key, true));
+      npcDotList.push({c, n: q, p});
       npcDots.addLayer(c);
     }
+  }
+}
+// перефарбувати точки й сховати ті, що збігаються з позначками, які вже намальовані (без дублів)
+function refreshNpcDots(drawn = []) {
+  for (const d of npcDotList) {
+    d.c.setStyle({fillColor: npcDotColor(d.n)});
+    const dup = drawn.some(q => Math.abs(q[0] - d.p[0]) < 12 && Math.abs(q[1] - d.p[1]) < 12);
+    if (dup) npcDots.removeLayer(d.c); else if (!npcDots.hasLayer(d.c)) npcDots.addLayer(d.c);
   }
 }
 
@@ -780,7 +816,7 @@ fetch('data.json').then(r => r.json()).then(d => {
   buildNpcs();
   buildMobs();
   buildLinks();
-  buildNpcDots();
+  buildNpcDots(); refreshNpcDots();
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
   for (const c of D.chains) for (const st of c.steps) if (st.has_title) TK.add(c.n + '.' + st.k);
   updateChar();
