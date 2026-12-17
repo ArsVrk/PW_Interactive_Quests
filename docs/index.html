@@ -455,7 +455,14 @@ function openQuest(id, pan) {
         .bindTooltip(`${esc(m[0])} ${m[1]}${m[2] ? ' ×' + m[2] : ''}`, {direction: 'top', offset: [0, -4]});
     }
   }
-  for (const i of x.i) if (i[2]) { pts.push(i[2]); L.marker(toLL(i[2]), {icon: icon('mk mob', ''), zIndexOffset: 800}).addTo(qMarks).bindTooltip(`Збір: ${esc(i[0])} ×${i[1]}`, {direction: 'top'}); }
+  for (const i of x.i) {   // місця збору: усі точки шахти / трави (якщо їх нема — одна точка автошляху)
+    const sp = i[3] && i[3].length ? i[3] : i[2] ? [i[2]] : [];
+    for (const p of sp) {
+      pts.push(p);
+      L.circleMarker(toLL(p), {radius: 5, color: '#0d2a14', weight: 1.5, fillColor: '#6fe08a', fillOpacity: 1}).addTo(qMarks)
+        .bindTooltip(`Збір: ${esc(i[0])} ×${i[1]}`, {direction: 'top', offset: [0, -4]});
+    }
+  }
   if (x.ap) { pts.push(x.ap); L.marker(toLL(x.ap), {icon: icon('mk aw', '✓'), zIndexOffset: 900}).addTo(qMarks).bindTooltip(`Здати: ${esc(x.a)}`, {direction: 'top'}); }
   if (x.gp) pts.push(x.gp);
   if (pan && pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.3), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5});
