@@ -156,6 +156,8 @@ li.step.done .tt{text-decoration:line-through;opacity:.6}
       <p class="note">Коли межі сховані, зона підсвічується при наведенні курсора.</p>
       <label class="opt"><input type="checkbox" data-k="regLabels"> Назви регіонів</label>
       <label class="opt"><input type="checkbox" data-k="zoneLabels"> Назви зон</label>
+      <label class="opt"><input type="checkbox" data-k="allNpc"> Усі НПС (бета)</label>
+      <p class="note">Блакитні точки — усі НПС світу, наведіть курсор, щоб побачити ім’я. З’являються при наближенні.</p>
     </div>
   </div>
 </div>
@@ -206,7 +208,7 @@ const regLabels = L.layerGroup(), zoneLabels = L.layerGroup(), marks = L.layerGr
 const icon = (cls, html, bg) => L.divIcon({className: '', html: `<div class="${cls}"${bg ? ` style="background:${bg}"` : ''}>${html}</div>`, iconSize: [0, 0]});
 
 // --- налаштування (зберігаються в браузері)
-const cfg = {borders: true, regLabels: false, zoneLabels: false};
+const cfg = {borders: true, regLabels: false, zoneLabels: false, allNpc: false};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('pw-cfg') || '{}')); } catch (e) {}
 function applyCfg() {
   for (const [k, g] of [['regLabels', regLabels], ['zoneLabels', zoneLabels]]) cfg[k] ? g.addTo(map) : g.remove();
@@ -232,7 +234,7 @@ function styleZone(f) {
   return {color: '#fff', weight: on ? 3.5 : inR ? w + 1 : w, opacity: on || inR ? 1 : cfg.borders ? .8 : 0, fillColor: '#fff',
     fillOpacity: on ? .16 : inR ? .12 : 0};
 }
-function restyle() { zoneLayer.setStyle(styleZone); $('#map').classList.toggle('hide-z', map.getZoom() < -1.25); $('#map').classList.toggle('hide-n', map.getZoom() < -1); }
+function restyle() { zoneLayer.setStyle(styleZone); syncNpcLayer(); $('#map').classList.toggle('hide-z', map.getZoom() < -1.25); $('#map').classList.toggle('hide-n', map.getZoom() < -1); }
 // --- НПС: збираємо з квестів (видає — з id, здати — за назвою й місцем)
 const npcs = new Map(), npcByPos = new Map(), qNpc = new Map();
 function buildNpcs() {
@@ -511,6 +513,24 @@ $('#list').addEventListener('click', e => {
   if (t.dataset.q) openQuest(+t.dataset.q, true);
 });
 
+// --- усі НПС світу: окремий шар точок (фільтр у налаштуваннях)
+const npcDots = L.layerGroup();
+function syncNpcLayer() {
+  const on = cfg.allNpc && map.getZoom() >= -2.5;
+  if (on && !map.hasLayer(npcDots)) npcDots.addTo(map); else if (!on && map.hasLayer(npcDots)) npcDots.remove();
+}
+function buildNpcDots() {
+  for (const [id, name, pts] of D.npcs || []) {
+    const q = npcs.get(String(id)), nq = q ? q.given.length + q.turn.length : 0;
+    for (const p of pts) {
+      const c = L.circleMarker(toLL(p), {radius: 4, color: '#0b1b2b', weight: 1.5, fillColor: '#7fd3ff', fillOpacity: 1});
+      c.bindTooltip(esc(name) + (nq ? ` <span class="dim">· квестів: ${nq}</span>` : ''), {direction: 'top', offset: [0, -4]});
+      if (q) c.on('click', () => select('n', q.key, true));
+      npcDots.addLayer(c);
+    }
+  }
+}
+
 // --- панель: ховається, щоб мапа була на весь екран
 const setPanel = open => { document.body.classList.toggle('closed', !open); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
 $('#hide').onclick = () => setPanel(false);
@@ -600,6 +620,7 @@ $('#charbtn').onclick = e => {
 fetch('data.json').then(r => r.json()).then(d => {
   D = d;
   buildNpcs();
+  buildNpcDots();
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
   for (const c of D.chains) for (const st of c.steps) if (st.has_title) TK.add(c.n + '.' + st.k);
   updateChar();
