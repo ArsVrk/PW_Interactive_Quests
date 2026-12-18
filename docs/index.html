@@ -431,9 +431,10 @@ const btnXY = p => `<button class="cd" data-x="${p[0]}" data-z="${p[1]}">${mapXY
 function goalHtml(x) {
   const mobBtn = (n, l) => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + n + '|' + l)}">${esc(n)}</button>`;
   const part = (m, i) => [...m.map(g => `вбити ${mobBtn(g[0], g[1])}${g[1] ? ' ' + g[1] : ''}${g[2] ? ' ×' + g[2] : ''}`), ...i.map(t => `зібрати ${esc(t[0])} ×${t[1]}`)].join(', ');
-  if (x.ch && x.ch.length > 1) {      // кілька варіантів у діалозі — виконати лише один
+  if (x.ch && x.ch.length > 1) {      // порядок підквестів береться з прапорців шаблону: «вибрати один» або «по черзі»
     const brs = x.ch.map(b => part(b.m, b.i) || (b.n ? esc(b.n) : '')).filter(Boolean);
-    if (brs.length > 1) return brs.join(' <span class="or">або</span> ');
+    if (x.chk === 'or' && brs.length > 1) return brs.join(' <span class="or">або</span> ');
+    if (x.chk === 'seq' && brs.length > 1) return 'по черзі: ' + brs.join(' <span class="or">→</span> ');
   }
   const t = part(x.m, x.i);
   if (t) return t;
@@ -457,7 +458,7 @@ function qItem(x) {
     (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
     (x.gp ? `<p>Видає: ${npcLink(x.g, x.gp)} ${btnXY(x.gp)}</p>` : '') +
     (x.a ? `<p>Здати: ${npcLink(x.a, x.ap)}${x.ap ? ' ' + btnXY(x.ap) : ''}</p>` : '') +
-    (x.ch && x.ch.length > 1 ? `<p>Ціль: ${goalHtml(x)}</p>` : goal.length ? `<p>Ціль: ${goal.join('; ')}</p>` : x.tk && x.tk.length ? `<p>Ціль: ${goalHtml(x)}</p>` : '') +
+    (x.ch && x.ch.length > 1 && x.chk ? `<p>Ціль: ${goalHtml(x)}</p>` : goal.length ? `<p>Ціль: ${goal.join('; ')}</p>` : x.tk && x.tk.length ? `<p>Ціль: ${goalHtml(x)}</p>` : '') +
     x.t.map(t => { const c = D.chains.find(c => c.n === t[0]), st = c && c.steps.find(st => st.game === t[1] || st.guide === t[1]);
       return `<p class="ti">⚔ Титул ${st ? `<button class="qlink" data-title="${c.n}.${st.k}">«${esc(t[1])}»</button>` : `«${esc(t[1])}»`} (ланц. ${t[0]}) — ті самі моби: ${esc(t[2])}</p>`; }).join('') +
     (nx.length ? `<p>↳ далі: ${nx.map(n => go(n.id, n.n) + ` (${n.l})`).join(', ')}</p>` : '') + `</div></li>`;
@@ -631,6 +632,13 @@ function openQuest(id, pan) {
       L.circleMarker(toLL(p), {radius: 5, color: '#0d2a14', weight: 1.5, fillColor: '#6fe08a', fillOpacity: 1}).addTo(qMarks)
         .bindTooltip(`Збір: ${esc(i[0])} ×${i[1]}`, {direction: 'top', offset: [0, -4]});
     }
+  }
+  for (const [id, name] of [...(x.tk || []), ...(x.ar ? [x.ar] : [])]) {      // НПС для розмов / здачі: рожеві позначки з іменем
+    const n = npcs.get(String(id));
+    if (!n || (n.mp || '') !== curMap) continue;
+    pts.push(n.pos);
+    L.marker(toLL(n.pos), {icon: icon('mk g tr', `<span class="nn">${esc(name)}</span>`), zIndexOffset: 700}).addTo(qMarks)
+      .bindTooltip(esc(name), {direction: 'top'}).on('click', () => select('n', n.key, true));
   }
   if (x.ap) { pts.push(x.ap); L.marker(toLL(x.ap), {icon: icon('mk aw', '✓'), zIndexOffset: 900}).addTo(qMarks).bindTooltip(`Здати: ${esc(x.a)}`, {direction: 'top'}); }
   if (x.gp) pts.push(x.gp);
