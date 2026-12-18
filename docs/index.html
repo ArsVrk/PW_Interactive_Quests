@@ -95,6 +95,7 @@ li.step:hover,li.step.on{background:var(--chip)}
 .mk.g.hot{box-shadow:0 0 0 4px #fff}
 .mk.g.tr{background:#ff3fa4}
 .mk.g.dn{background:#ffd75e}
+.mk.g.gr{background:#8c8c8c}
 .tq.done{opacity:.55;text-decoration:line-through}
 .mk .nn{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:700 12px/1.1 "PT Sans",sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 5px #000,0 0 2px #000;pointer-events:none;white-space:nowrap}
 .hide-n .nn{display:none}
@@ -108,6 +109,8 @@ details.npcl{margin:10px 0 0}details.npcl summary{cursor:pointer;color:var(--acc
 .leaflet-top.leaflet-left{top:60px;left:4px}
 #top{position:fixed;z-index:1100;top:0;left:0;right:0;height:56px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 4px 20px #0008}
 .brand{font:700 22px/1 Philosopher,Georgia,serif;color:var(--ink);text-decoration:none;white-space:nowrap}
+#mapsel,#basesel{font:15px "PT Sans",sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px;max-width:150px}
+#mapsel[hidden],#basesel[hidden]{display:none}
 #find{flex:1;max-width:560px;margin:0 auto 0 0;font:16px "PT Sans",sans-serif;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .cfgwrap{position:relative}#charwrap{margin-left:auto}
 #cfgbtn{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
@@ -144,6 +147,8 @@ li.step.done .tt{text-decoration:line-through;opacity:.6}
 <button id="tog" aria-label="Показати панель" title="Показати панель">☰</button>
 <div id="top">
   <a class="brand" href="./">Інтерактивна мапа квестів PW</a>
+  <select id="mapsel" aria-label="Локація" hidden></select>
+  <select id="basesel" aria-label="Вигляд мапи" hidden><option value="game">Мапа гри</option><option value="mini">Мінімапа</option></select>
   <input id="find" type="search" placeholder="Пошук регіону, зони, завдання чи титулу" autocomplete="off" aria-label="Пошук">
   <div class="cfgwrap" id="charwrap">
     <button id="charbtn" aria-expanded="false" title="Персонажі та прогрес"><span aria-hidden="true">👤</span> <b id="charname">Без персонажа</b> <small id="charstat"></small></button>
@@ -179,13 +184,14 @@ const col = n => `hsl(${(n * 222.5) % 360} 85% 60%)`;
 const COORD = /(Світ\s*—\s*)(\d{1,4})\s+(\d{1,4})\s*\((\d{1,3})\)/g;
 const toLL = p => [p[1], p[0]];
 const mapXY = p => `${Math.trunc((p[0] + 4000) / 10)} ${Math.trunc((p[1] + 5500) / 10)}`;
+let curMap = '', worldTiles = [], instTile = null, gameTile = null, instZones = null, instLabels = null;   // curMap: '' — світ, інакше id локації (a37)
 let D, zoneLayer, regLayer, sel = null, tab = 'q', regById = {}, zoneById = {}, zoneLyr = {};
 
 // --- тайли: файли нумеруються від північно-західного кута світу (див. scripts/build_tiles.py), рівень = zoom + 5
 L.TileLayer.PW = L.TileLayer.extend({
   getTileUrl(c) {
-    const s = 2 ** c.z;
-    return L.Util.template(this._url, {z: c.z + 5, x: c.x - Math.floor(-4096 * s / 256), y: c.y - Math.floor(-5632 * s / 256)});
+    const s = 2 ** c.z, x0 = this.options.x0 ?? -4096, z1 = this.options.z1 ?? 5632;   // кут карти: світ або окрема локація
+    return L.Util.template(this._url, {z: c.z + 5, x: c.x - Math.floor(x0 * s / 256), y: c.y - Math.floor(-z1 * s / 256)});
   }
 });
 L.TileLayer.PW.addInitHook(function () {
@@ -213,7 +219,8 @@ const icon = (cls, html, bg) => L.divIcon({className: '', html: `<div class="${c
 const cfg = {borders: true, regLabels: false, zoneLabels: false, allNpc: false, allMobs: false};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('pw-cfg') || '{}')); } catch (e) {}
 function applyCfg() {
-  for (const [k, g] of [['regLabels', regLabels], ['zoneLabels', zoneLabels]]) cfg[k] ? g.addTo(map) : g.remove();
+  for (const [k, g] of [['regLabels', regLabels], ['zoneLabels', zoneLabels]]) cfg[k] && !curMap ? g.addTo(map) : g.remove();
+  if (instLabels) cfg.zoneLabels ? instLabels.addTo(map) : instLabels.remove();
   if (zoneLayer) restyle();
 }
 $('#cfgbtn').onclick = e => { const o = $('#cfg').hidden; $('#cfg').hidden = !o; if (o) { $('#chars').hidden = true; $('#charbtn').setAttribute('aria-expanded', false); } e.currentTarget.setAttribute('aria-expanded', o); };
@@ -230,38 +237,41 @@ for (const i of document.querySelectorAll('#cfg input')) {
 // --- лінії: товщина за масштабом; вибране — зона або регіон
 const isSel = (kind, id) => sel && sel.kind === kind && sel.id === id;
 const inSelRegion = f => sel && sel.kind === 'r' && f.properties.r === sel.id;
-function zw() { const z = map.getZoom(); return z < -2.5 ? .6 : z < -1.5 ? .9 : 1.4; }
+function zw() { const z = map.getZoom() + (curMap ? 1 : 0); return z < -2.5 ? .6 : z < -1.5 ? .9 : 1.4; }
 function styleZone(f) {
   const on = isSel('z', f.properties.id), inR = inSelRegion(f), w = zw();
   return {color: '#fff', weight: on ? 3.5 : inR ? w + 1 : w, opacity: on || inR ? 1 : cfg.borders ? .8 : 0, fillColor: '#fff',
     fillOpacity: on ? .16 : inR ? .12 : 0};
 }
-function restyle() { zoneLayer.setStyle(styleZone); syncNpcLayer(); syncMobLayer(); $('#map').classList.toggle('hide-z', map.getZoom() < -1.25); $('#map').classList.toggle('hide-n', map.getZoom() < -1); }
+function restyle() { zoneLayer.setStyle(styleZone); syncNpcLayer(); syncMobLayer(); const zz = map.getZoom() + (curMap ? 1 : 0); $('#map').classList.toggle('hide-z', zz < -1.25); $('#map').classList.toggle('hide-n', zz < -1); }
 // --- НПС: збираємо з квестів (видає — з id, здати — за назвою й місцем)
 const npcs = new Map(), npcByPos = new Map(), qNpc = new Map();
 function buildNpcs() {
-  const at = (name, pos, id) => {
+  const at = (name, pos, id, mp) => {
     const k = `${name}|${pos[0]}|${pos[1]}`;
     let n = npcByPos.get(k);
-    if (!n) { n = {key: String(id || 'a' + npcByPos.size), id, name, pos, given: [], turn: [], r: null, z: null}; npcByPos.set(k, n); npcs.set(n.key, n); }
+    if (!n) { n = {key: String(id || 'a' + npcByPos.size), id, name, pos, given: [], turn: [], r: null, z: null, mp: mp || ''}; npcByPos.set(k, n); npcs.set(n.key, n); }
     return n;
   };
   for (const x of D.quests) {
-    if (x.g && x.gp) { const n = at(x.g, x.gp, x.gi); n.given.push(x); qNpc.set(x.id, n); }
-    if (x.a && x.ap) at(x.a, x.ap, 0).turn.push(x);
+    if (x.g && x.gp) { const n = at(x.g, x.gp, x.gi, x.mp); n.given.push(x); qNpc.set(x.id, n); }
+    if (x.a && x.ap) at(x.a, x.ap, 0, x.am || '').turn.push(x);
   }
-  for (const [id, name, pts] of D.npcs || []) {   // НПС без квестів теж доступні для вибору (з пошуку, з титулів, з мапи)
+  const lists = [['', D.npcs || []], ...Object.entries(D.maps || {}).map(([id, m]) => [id, m.npcs || []])];
+  for (const [mp, list] of lists) for (const [id, name, pts] of list) {   // НПС без квестів теж доступні для вибору (з пошуку, з титулів, з мапи)
     const k = String(id);
     let cur = npcs.get(k);
     // той самий НПС, у якого квести лише здають (без id в даних квестів): зливаємо в одну картку
-    const twin = [...npcs.values()].find(e => e !== cur && !e.id && e.name === name && pts.some(p => Math.abs(p[0] - e.pos[0]) < 15 && Math.abs(p[1] - e.pos[1]) < 15));
+    const twin = [...npcs.values()].find(e => e !== cur && !e.id && e.mp === mp && e.name === name && pts.some(p => Math.abs(p[0] - e.pos[0]) < 15 && Math.abs(p[1] - e.pos[1]) < 15));
     if (twin) {
       npcs.delete(twin.key);
       if (cur) cur.turn.push(...twin.turn); else { twin.key = k; twin.id = id; npcs.set(k, twin); cur = twin; }
       for (const [pk, v] of npcByPos) if (v === twin) npcByPos.set(pk, cur);
+      if (twin.gray) cur.gray = true;
     }
-    if (!cur) npcs.set(k, {key: k, id, name, pos: pts[0], given: [], turn: [], r: null, z: null});
+    if (!cur) npcs.set(k, {key: k, id, name, pos: pts[0], given: [], turn: [], r: null, z: null, mp});
   }
+  for (const [name, x, z] of D.gray || []) { const n = npcByPos.get(`${name}|${x}|${z}`); if (n) n.gray = true; }   // НПС, яких не знайшли на місці
   const top = (xs, f) => { const c = new Map(); for (const x of xs) if (x[f] != null) c.set(x[f], (c.get(x[f]) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
   for (const n of npcs.values()) { const xs = n.given.concat(n.turn); n.r = top(xs, 'r'); n.z = top(xs, 'z'); }
 }
@@ -270,15 +280,16 @@ const npcLink = (name, pos) => { const n = pos && npcByPos.get(`${name}|${pos[0]
 // --- моби: збираємо з цілей квестів і кроків титулів (назва + рівень → квести, кроки титулів, усі точки появи)
 const mobs = new Map();
 function buildMobs() {
-  const get = (name, lvl) => {
-    const k = `${name}|${lvl || 0}`;
-    if (!mobs.has(k)) mobs.set(k, {key: k, name, level: lvl || 0, qs: [], steps: [], pts: [], seen: new Set()});
+  const get = (name, lvl, mp = '') => {
+    const k = `${mp ? mp + ':' : ''}${name}|${lvl || 0}`;
+    if (!mobs.has(k)) mobs.set(k, {key: k, name, level: lvl || 0, qs: [], steps: [], pts: [], seen: new Set(), mp});
     return mobs.get(k);
   };
   const add = (m, sp) => { for (const p of sp || []) { const id = p[0] + ',' + p[1]; if (!m.seen.has(id)) { m.seen.add(id); m.pts.push(p); } } };
-  for (const x of D.quests) for (const g of x.m) { const m = get(g[0], g[1]); if (!m.qs.includes(x)) m.qs.push(x); add(m, g[6] && g[6].length ? g[6] : g[5] ? [g[5]] : []); }
+  for (const x of D.quests) for (const g of x.m) { const m = get(g[0], g[1], x.mp); if (!m.qs.includes(x)) m.qs.push(x); add(m, g[6] && g[6].length ? g[6] : g[5] ? [g[5]] : []); }
   for (const c of D.chains) for (const st of c.steps) for (const [name, lvl, sp] of st.mobs || []) { const m = get(name, lvl); m.steps.push([c, st]); add(m, sp); }
   for (const [name, lvl, sp] of D.allMobs || []) add(get(name, lvl), sp);   // усі моби світу (фільтр «Усі моби»)
+  for (const [mid, mm] of Object.entries(D.maps || {})) for (const [name, lvl, sp] of mm.allMobs || []) add(get(name, lvl, mid), sp);
 }
 // --- зв'язки «крок титулу ↔ НПС / моб / квест», щоб усе вело одне до одного
 const stepsOfNpc = new Map(), stepsOfMob = new Map(), stepsOfQuest = new Map();
@@ -311,7 +322,8 @@ const zonesOfSel = () => !sel ? [] : sel.kind === 'z' ? [sel.id] : sel.kind === 
 function questsAll() {
   if (sel.kind === 'm') return mobs.get(sel.id).qs;
   if (sel.kind === 'n') return npcs.get(sel.id).given;
-  if (sel.kind === 'out') return D.quests.filter(x => x.r == null);
+  if (sel.kind === 'map') return D.quests.filter(x => x.mp === sel.id);
+  if (sel.kind === 'out') return D.quests.filter(x => x.r == null && !x.mp);
   if (sel.kind === 'r') return D.quests.filter(x => x.r === sel.id);
   return D.quests.filter(x => x.z === sel.id);
 }
@@ -347,6 +359,7 @@ function chainsSel() {
 }
 
 function listView(q = '') {
+  if (curMap && !q.trim()) return select('map', curMap, false);
   sel = null; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
   q = q.trim().toLowerCase();
   const hit = r => {
@@ -363,12 +376,13 @@ function listView(q = '') {
       `<small>${curChar() ? nd + '/' : ''}${nq} зав.</small></button>`; };
   const rs = D.regions.filter(hit);
   const a = rs.filter(r => r.properties.chains.length), b = rs.filter(r => !r.properties.chains.length);
-  const nOut = D.quests.filter(x => x.r == null && (!q || x.n.toLowerCase().includes(q))).length;
+  const nOut = D.quests.filter(x => x.r == null && !x.mp && (!q || x.n.toLowerCase().includes(q))).length;
+  const mapRows = !q ? Object.entries(D.maps || {}).map(([id, m]) => `<button class="reg" data-map="${id}"><b>${esc(m.name)}</b><small>${D.quests.filter(x => x.mp === id).length} зав.</small></button>`).join('') : '';
   // пошук за всім: квести, ціль квесту (моб / що збирати), НПС, титули (назва, ціль, моби)
   let found = '';
   if (q.length >= 2) {
     const has = t => String(t ?? '').toLowerCase().includes(q);
-    const where = x => x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : 'поза світом';
+    const where = x => x.mp ? D.maps[x.mp].name : x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : 'поза світом';
     const qrow = (x, extra) => `<button class="reg" data-goto="${x.id}"><b>${esc(x.n)}</b><small>${extra ? esc(extra) + ' · ' : ''}${x.l} · ${esc(x.g || 'авто')} · ${esc(where(x))}</small></button>`;
     const sec = (title, rows, total) => rows.length ? `<p class="sep">${title} (${rows.length}${total > rows.length ? '+' : ''})</p>` + rows.join('') : '';
     const byName = D.quests.filter(x => has(x.n)).sort((x, y) => x.l - y.l);
@@ -390,6 +404,7 @@ function listView(q = '') {
   }
   $('#list').innerHTML = found + (a.length ? '<p class="sep">Регіони з титулами</p>' + a.map(row).join('') : '') +
     (b.length ? '<p class="sep">Інші регіони</p>' + b.map(row).join('') : '') +
+    (mapRows ? `<p class="sep">Інші локації</p>${mapRows}` : '') +
     (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
     '<p class="empty">Нічого не знайдено</p>';
   try { history.replaceState(null, '', location.pathname); } catch (e) {}
@@ -397,7 +412,7 @@ function listView(q = '') {
 
 const btnXY = p => `<button class="cd" data-x="${p[0]}" data-z="${p[1]}">${mapXY(p)}</button>`;
 function qItem(x) {
-  const goal = x.m.map(m => `<button class="qlink" data-mob="${esc(m[0] + '|' + m[1])}">${esc(m[0])}</button> ${m[1]}${m[2] ? ' ×' + m[2] : ''}${m[3] ? ` → ${m[4] || ''} предм.` : ''}${m[5] ? ' ' + btnXY(m[5]) : ''}`)
+  const goal = x.m.map(m => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + m[0] + '|' + m[1])}">${esc(m[0])}</button> ${m[1]}${m[2] ? ' ×' + m[2] : ''}${m[3] ? ` → ${m[4] || ''} предм.` : ''}${m[5] ? ' ' + btnXY(m[5]) : ''}`)
     .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
   const nx = x.then.map(id => D.quests.find(q => q.id === id)).filter(Boolean);
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
@@ -461,6 +476,9 @@ function turnHtml() {   // у картці НПС: квести, які тут �
   return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
 }
 function select(kind, id, focus) {
+  // потрібна карта: НПС / моб / локація — своя, зони, регіони й «поза світом» — світова
+  const need = kind === 'n' ? (npcs.get(id).mp || '') : kind === 'm' ? (mobs.get(id).mp || '') : kind === 'map' ? id : 'rz'.includes(kind) || kind === 'out' ? '' : curMap;
+  if (need !== curMap) setMap(need);
   sel = {kind, id}; restyle(); qMarks.clearLayers();
   const qs = questsSel(), cs = chainsSel();
   if (!cs.length && tab === 't') tab = 'q';
@@ -471,6 +489,9 @@ function select(kind, id, focus) {
     head = `<h2>${esc(p.name)}</h2><p class="zones">Регіон. Зони — клацніть, щоб вибрати одну:</p><div class="zl">` +
       p.zones.map(z => `<button data-zone="${z}">${esc(zoneById[z].properties.n)}</button>`).join('') + '</div>';
     head += npcListHtml(n => n.r === id);
+  } else if (kind === 'map') {
+    const mm = D.maps[id];
+    head = `<h2>${esc(mm.name)}</h2><p class="zones">Окрема локація: НПС, моби й квести цієї карти.</p>` + npcListHtml(n => n.mp === id);
   } else if (kind === 'm') {
     const m = mobs.get(id);
     head = `<h2>${esc(m.name)}</h2><p class="zones">Моб${m.level ? ' · рівень ' + m.level : ''} · точок появи: ${m.pts.length}</p>`;
@@ -483,7 +504,7 @@ function select(kind, id, focus) {
     head = `<h2>${esc(p.n)}</h2>` + (r ? `<p class="zones"><button class="lnk" data-reg="${p.r}">Показати всі зони поруч →</button></p>` : '') +
       npcListHtml(n => n.z === id);
   }
-  const backTxt = kind === 'n' && regById[npcs.get(id).r] ? '← ' + esc(regById[npcs.get(id).r].properties.name) : '← Усі регіони';
+  const backTxt = kind === 'map' ? '← Світ' : kind === 'n' && npcs.get(id).mp ? '← ' + esc(D.maps[npcs.get(id).mp].name) : kind === 'n' && regById[npcs.get(id).r] ? '← ' + esc(regById[npcs.get(id).r].properties.name) : '← Усі регіони';
   $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
     `<div class="tabs"><button data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${qs.length})</button>` +
     `<button data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.length})</button></div>` +
@@ -493,14 +514,14 @@ function select(kind, id, focus) {
     L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
       .bindTooltip(`${esc(mobs.get(id).name)}${mobs.get(id).level ? ' ' + mobs.get(id).level : ''}`, {direction: 'top', offset: [0, -4]});
   }
-  try { history.replaceState(null, '', kind === 'm' ? location.pathname : '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
+  try { history.replaceState(null, '', kind === 'm' ? location.pathname : kind === 'map' ? '#map-' + id : '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
   if (focus && kind === 'm') {
     const pts = mobs.get(id).pts;
     if (pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
   } else if (focus && kind === 'n') {
     const ll = L.latLng(toLL(npcs.get(id).pos));
     map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.25), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
-  } else if (focus && kind !== 'out') {
+  } else if (focus && kind !== 'out' && kind !== 'map') {
     const zs = kind === 'r' ? regById[id].properties.zones : [id];
     const b = zs.reduce((acc, z) => acc ? acc.extend(zoneLyr[z].getBounds()) : L.latLngBounds(zoneLyr[z].getBounds().getSouthWest(), zoneLyr[z].getBounds().getNorthEast()), null);
     if (b) map.flyToBounds(b, {padding: [30, 30], duration: .6});
@@ -525,12 +546,12 @@ function drawMarks(qs, cs) {
   const drawn = [];
   if (tab === 'q') {
     const byNpc = new Map();
-    for (const x of qs) { const n = qNpc.get(x.id); if (n) { if (!byNpc.has(n)) byNpc.set(n, []); byNpc.get(n).push(x); } }
+    for (const x of qs) { const n = qNpc.get(x.id); if (n && (n.mp || '') === curMap) { if (!byNpc.has(n)) byNpc.set(n, []); byNpc.get(n).push(x); } }
     if (sel && sel.kind === 'n' && !byNpc.has(npcs.get(sel.id))) byNpc.set(npcs.get(sel.id), []);
     for (const [n, xs] of byNpc) {
       drawn.push(n.pos);
       const hot = sel && sel.kind === 'n' && sel.id === n.key;
-      L.marker(toLL(n.pos), {icon: icon('mk g' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
+      L.marker(toLL(n.pos), {icon: icon('mk g' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : '') + (n.gray ? ' gr' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
         .bindTooltip(() => npcTip(n, xs), {direction: 'bottom', offset: [0, 8]})
         .on('click', () => select('n', n.key, true));
     }
@@ -538,12 +559,12 @@ function drawMarks(qs, cs) {
     const byTurn = new Map();
     for (const x of qs) {
       const n = x.a && x.ap ? npcByPos.get(`${x.a}|${x.ap[0]}|${x.ap[1]}`) : null;
-      if (n && !byNpc.has(n)) { if (!byTurn.has(n)) byTurn.set(n, []); byTurn.get(n).push(x); }
+      if (n && (n.mp || '') === curMap && !byNpc.has(n)) { if (!byTurn.has(n)) byTurn.set(n, []); byTurn.get(n).push(x); }
     }
     for (const [n, xs] of byTurn) {
       drawn.push(n.pos);
       const hot = sel && sel.kind === 'n' && sel.id === n.key;
-      L.marker(toLL(n.pos), {icon: icon('mk g tr' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
+      L.marker(toLL(n.pos), {icon: icon('mk g tr' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : '') + (n.gray ? ' gr' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
         .bindTooltip(() => `<b>${esc(n.name)}</b><br><span class="dim">Здати тут:</span><br>` + xs.slice(0, 14).map(x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : '↩'} ${x.l} · ${esc(x.n)}</span>`).join('<br>') + (xs.length > 14 ? `<br><span class="dim">…ще ${xs.length - 14}</span>` : ''), {direction: 'bottom', offset: [0, 8]})
         .on('click', () => select('n', n.key, true));
     }
@@ -600,7 +621,7 @@ function gotoQuest(id) {  // посилання «після / далі»: ві�
   if (x.src && !showItem) showItem = true;
   tab = 'q';
   if (!(sel && questsSel().some(q => q.id === id))) {
-    if (x.z != null) select('z', x.z, true); else if (x.r != null) select('r', x.r, true); else select('out', 0, false);
+    if (x.mp) select('map', x.mp, false); else if (x.z != null) select('z', x.z, true); else if (x.r != null) select('r', x.r, true); else select('out', 0, false);
   } else select(sel.kind, sel.id, false);
   const li = document.querySelector(`.qs>li[data-q="${id}"]`);
   if (li) { li.classList.remove('on'); openQuest(id, false); li.scrollIntoView({block: 'center', behavior: 'smooth'}); }
@@ -647,7 +668,12 @@ $('#list').addEventListener('click', e => {
   }
   const t = e.target.closest('button,li.step,.qs>li');
   if (!t) return;
-  if (t.id === 'back') return sel && sel.kind === 'n' && regById[npcs.get(sel.id).r] ? select('r', npcs.get(sel.id).r, true) : listView($('#find').value);
+  if (t.id === 'back') {
+    if (sel && sel.kind === 'map') { setMap(''); return listView($('#find').value); }
+    if (sel && sel.kind === 'n' && npcs.get(sel.id).mp) return select('map', npcs.get(sel.id).mp, false);
+    return sel && sel.kind === 'n' && regById[npcs.get(sel.id).r] ? select('r', npcs.get(sel.id).r, true) : listView($('#find').value);
+  }
+  if (t.dataset.map) return select('map', t.dataset.map, false);
   if (t.dataset.npc) { e.stopPropagation(); return select('n', t.dataset.npc, true); }
   if (t.dataset.mob) { e.stopPropagation(); return select('m', t.dataset.mob, true); }
   if (t.dataset.title) { e.stopPropagation(); return gotoTitle(t.dataset.title); }
@@ -684,12 +710,13 @@ function syncNpcLayer() {
 const npcDotList = [];   // {c: кружечок, n: НПС | undefined, p: точка}
 // колір точки НПС за роллю: видає квести — помаранчевий, лише приймає — рожевий, інакше або все виконано — жовтий
 function npcDotColor(n) {
+  if (n && n.gray) return '#8c8c8c';
   const xs = n ? (n.given.length ? n.given : n.turn) : [];
   if (!xs.length || allDone(xs)) return '#ffd75e';
   return n.given.length ? '#ff7a00' : '#ff3fa4';
 }
 function buildNpcDots() {
-  for (const [id, name, pts] of D.npcs || []) {
+  for (const [id, name, pts] of (curMap ? D.maps[curMap].npcs : D.npcs) || []) {
     const q = npcs.get(String(id)), nq = q ? q.given.length + q.turn.length : 0;
     for (const p of pts) {
       const c = L.circleMarker(toLL(p), {radius: 6, color: '#000', weight: 2, fillColor: '#ffd75e', fillOpacity: 1});
@@ -715,14 +742,60 @@ function syncMobLayer() {
   mobDots.clearLayers();
   if (!cfg.allMobs || !D || map.getZoom() < -1.25) return;
   const b = map.getBounds().pad(.15); let n = 0;
-  for (const [name, lvl, pts] of D.allMobs || []) for (const p of pts) {
+  for (const [name, lvl, pts] of (curMap ? D.maps[curMap].allMobs : D.allMobs) || []) for (const p of pts) {
     if (!b.contains(toLL(p))) continue;
     if (++n > 3000) return;
     L.circleMarker(toLL(p), {radius: 3.5, color: '#2a0000', weight: 1, fillColor: '#ff8a7a', fillOpacity: .9}).addTo(mobDots)
-      .bindTooltip(`${esc(name)} ${lvl || ''}`, {direction: 'top', offset: [0, -3]}).on('click', () => select('m', `${name}|${lvl || 0}`, true));
+      .bindTooltip(`${esc(name)} ${lvl || ''}`, {direction: 'top', offset: [0, -3]}).on('click', () => select('m', `${curMap ? curMap + ':' : ''}${name}|${lvl || 0}`, true));
   }
 }
 map.on('moveend', syncMobLayer);
+
+// основа локації: мальована «мапа гри» (звичайна) зверху мінімапи або лише мінімапа
+let baseMode = 'game';
+try { baseMode = localStorage.getItem('pw-base') || 'game'; } catch (e) {}
+function applyBase() {
+  if (gameTile) { gameTile.remove(); gameTile = null; }
+  const m = curMap && D.maps[curMap];
+  if (!m || !m.game || baseMode !== 'game') return;
+  gameTile = L.tileLayer(`tiles/${m.game.dir}/{z}/{x}/{y}.webp`, {tileSize: 256, minNativeZoom: -5, maxNativeZoom: m.game.nz, minZoom: -5, maxZoom: 1,
+    bounds: m.game.bounds, noWrap: true, keepBuffer: 6, zIndex: 3, edgeTiles: 1, x0: m.x0, z1: m.z1}).addTo(map);
+}
+// --- перемикання локацій: світ ↔ окрема карта (aNN) зі своїми тайлами, НПС, мобами й квестами
+const padView = () => ({paddingTopLeft: [0, 60], paddingBottomRight: panelPad()});
+function setMap(id) {
+  if (id === curMap) return;
+  curMap = id;
+  marks.clearLayers(); qMarks.clearLayers();
+  if (instTile) { instTile.remove(); instTile = null; }
+  if (gameTile) { gameTile.remove(); gameTile = null; }
+  if (instZones) { instZones.remove(); instZones = null; }
+  if (instLabels) { instLabels.remove(); instLabels = null; }
+  if (id) {
+    const m = D.maps[id];
+    worldTiles.forEach(l => l.remove()); zoneLayer.remove();
+    instTile = L.tileLayer(`tiles/${id}/{z}/{x}/{y}.webp`, {tileSize: 256, minNativeZoom: -5, maxNativeZoom: m.nz, minZoom: -5, maxZoom: 1,
+      bounds: m.bounds, noWrap: true, keepBuffer: 6, zIndex: 2, edgeTiles: 1, x0: m.x0, z1: m.z1}).addTo(map);
+    $('#basesel').hidden = !m.game; $('#basesel').value = baseMode;
+    applyBase();
+    const zst = () => ({color: '#fff', weight: 1.4, opacity: cfg.borders ? .8 : 0, fillColor: '#fff', fillOpacity: 0});
+    instZones = L.geoJSON({type: 'FeatureCollection', features: m.zones || []}, {style: zst, onEachFeature: (f, l) => {
+      l.on('mouseover', () => l.setStyle(cfg.borders ? {fillOpacity: .08} : {opacity: .9, fillOpacity: .12}));
+      l.on('mouseout', () => l.setStyle(zst()));
+      l.bindTooltip(esc(f.properties.n), {sticky: true, direction: 'top', offset: [0, -8]});
+    }}).addTo(map);
+    instLabels = L.layerGroup((m.zones || []).filter(f => f.properties.a >= 40000).map(f =>
+      L.marker([f.properties.lz, f.properties.lx], {icon: icon('lb z', esc(f.properties.n)), interactive: false, keyboard: false})));
+    const b = L.latLngBounds(m.bounds); map.setMaxBounds(b.pad(.15)); map.fitBounds(b, padView());
+  } else {
+    $('#basesel').hidden = true;
+    worldTiles.forEach(l => l.addTo(map)); zoneLayer.addTo(map);
+    const b = L.latLngBounds(D.bounds); map.setMaxBounds(b.pad(.15)); map.fitBounds(b, padView());
+  }
+  $('#mapsel').value = id;
+  npcDots.clearLayers(); npcDotList.length = 0; buildNpcDots(); refreshNpcDots();
+  applyCfg(); syncMobLayer();
+}
 
 // --- панель: ховається, щоб мапа була на весь екран
 const setPanel = open => { document.body.classList.toggle('closed', !open); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
@@ -810,7 +883,7 @@ $('#charbtn').onclick = e => {
 };
 
 // --- дані
-fetch('data.json').then(r => r.json()).then(d => {
+fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   D = d;
   for (const x of D.quests) questById.set(x.id, x);
   buildNpcs();
@@ -823,10 +896,15 @@ fetch('data.json').then(r => r.json()).then(d => {
   const b = L.latLngBounds(D.bounds);
   const WB = [[-5632, -4096], [5632, 4096]];
   // підкладка: грубий рівень (весь світ — 24 малі тайли) видно, поки не підвантажились чіткі, тож чорних плям немає
-  L.tileLayer('tiles/{z}/{x}/{y}.webp', {tileSize: 256, minNativeZoom: -3, maxNativeZoom: -3, minZoom: -5, maxZoom: 1,
-    bounds: WB, noWrap: true, zIndex: 1}).addTo(map);
+  worldTiles = [L.tileLayer('tiles/{z}/{x}/{y}.webp', {tileSize: 256, minNativeZoom: -3, maxNativeZoom: -3, minZoom: -5, maxZoom: 1,
+    bounds: WB, noWrap: true, zIndex: 1}),
   L.tileLayer('tiles/{z}/{x}/{y}.webp', {tileSize: 256, minNativeZoom: -5, maxNativeZoom: 0, minZoom: -5, maxZoom: 1,
-    bounds: WB, noWrap: true, keepBuffer: 6, zIndex: 2, edgeTiles: 1}).addTo(map);
+    bounds: WB, noWrap: true, keepBuffer: 6, zIndex: 2, edgeTiles: 1})];
+  worldTiles.forEach(l => l.addTo(map));
+  $('#mapsel').innerHTML = '<option value="">Світ</option>' + Object.entries(D.maps || {}).map(([id, m]) => `<option value="${id}">${esc(m.name)}</option>`).join('');
+  $('#mapsel').hidden = !Object.keys(D.maps || {}).length;
+  $('#basesel').onchange = e => { baseMode = e.target.value; try { localStorage.setItem('pw-base', baseMode); } catch (err) {} applyBase(); };
+  $('#mapsel').onchange = e => { setMap(e.target.value); if (e.target.value) select('map', e.target.value, false); else listView($('#find').value); };
   map.setMaxBounds(b.pad(.15));
   map.fitBounds(b, {paddingTopLeft: [0, 60], paddingBottomRight: panelPad()});
   for (const f of D.zones) zoneById[f.properties.id] = f;
@@ -851,8 +929,9 @@ fetch('data.json').then(r => r.json()).then(d => {
   }
   D.regions.sort((a, b) => (b.properties.chains.length > 0) - (a.properties.chains.length > 0) || (a.properties.chains[0] ?? 99) - (b.properties.chains[0] ?? 99) || a.properties.name.localeCompare(b.properties.name, 'uk'));
   map.on('zoomend', restyle); applyCfg();
-  const m = /^#(?:(r|z)(\d+)|(out)|n(\w+))$/.exec(location.hash);
-  if (m && m[3]) select('out', 0, false);
+  const m = /^#(?:(r|z)(\d+)|(out)|n(\w+)|map-(\w+))$/.exec(location.hash);
+  if (m && m[5] && D.maps[m[5]]) select('map', m[5], false);
+  else if (m && m[3]) select('out', 0, false);
   else if (m && m[4] && npcs.has(m[4])) select('n', m[4], true);
   else if (m && (m[1] === 'r' ? regById[+m[2]] : zoneById[+m[2]])) select(m[1], +m[2], true);
   else listView();
