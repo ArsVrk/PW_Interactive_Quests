@@ -17,7 +17,7 @@
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "PT Sans",system-ui,sans-serif;overflow:hidden}
 #map{position:fixed;inset:0;background:#0d0b08;outline:none}
-aside{position:fixed;z-index:1000;top:72px;right:12px;bottom:12px;width:min(410px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px #0009;display:flex;flex-direction:column;overflow:hidden;transition:transform .25s ease,opacity .25s ease}
+aside{position:fixed;z-index:1000;top:72px;right:12px;bottom:12px;width:min(480px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px #0009;display:flex;flex-direction:column;overflow:hidden;transition:transform .25s ease,opacity .25s ease}
 body.closed aside{transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
 #tog{position:fixed;z-index:1001;top:72px;right:12px;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:22px;cursor:pointer;box-shadow:0 4px 16px #0008;display:none}
 body.closed #tog{display:block}
@@ -127,6 +127,9 @@ li.g-q.st-lock .qn::after{content:" 🔒";font-weight:400}li.g-q.st-high .qn{col
 .g-chain>summary{cursor:pointer;font-weight:700;padding:5px 2px;min-height:32px}
 .g-chain>summary small{color:var(--mute);font-weight:400;margin-left:6px}
 .g-mob{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:0 7px;background:#ff8a7a;color:#2a0000;margin-left:4px}
+.qt ul.tr{list-style:none;margin:2px 0 2px 0;padding-left:16px;border-left:2px solid var(--line)}.qt>ul.tr{padding-left:0;border:0}
+.qt li{margin:3px 0;font-size:14px}
+#toast{position:fixed;z-index:4000;left:50%;bottom:28px;transform:translate(-50%,20px);background:#000d;color:#fff;padding:8px 14px;border-radius:10px;font:15px "PT Sans",sans-serif;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}#toast.on{opacity:1;transform:translate(-50%,0)}.qt-end{margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--chip);font-size:14px}.tn{font-style:normal;font-weight:700;color:var(--acc);margin-right:6px;display:inline-block;min-width:18px}
 .g-goal{font-size:13px;margin:2px 0}.or{color:var(--acc);margin:0 3px}
 .g-stats{color:var(--mute);font-size:14px;margin:6px 2px 4px}height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
 #cfgbtn:hover,#cfgbtn[aria-expanded=true]{background:var(--chip)}
@@ -225,7 +228,7 @@ L.TileLayer.PW.include({
   }
 });
 L.tileLayer = (u, o) => new L.TileLayer.PW(u, o);
-const panelPad = () => (document.body.classList.contains('closed') || innerWidth <= 760) ? [0, 0] : [430, 0];
+const panelPad = () => (document.body.classList.contains('closed') || innerWidth <= 760) ? [0, 0] : [500, 0];
 const map = L.map('map', {crs: L.CRS.Simple, minZoom: -5, maxZoom: 1, zoomSnap: 0.25, zoomDelta: 0.5,
   wheelPxPerZoomLevel: 90, renderer: L.canvas({padding: 0.6}), attributionControl: false, boxZoom: false});
 const regLabels = L.layerGroup(), zoneLabels = L.layerGroup(), marks = L.layerGroup().addTo(map), qMarks = L.layerGroup().addTo(map);
@@ -408,7 +411,7 @@ function listView(q = '') {
     const ms = [...mobs.values()].filter(m => has(m.name)).sort((a, b) => b.qs.length + b.steps.length - a.qs.length - a.steps.length);
     found += sec('Квести', byName.slice(0, 40).map(x => qrow(x)), byName.length);
     found += sec('Квести за ціллю (моб, що збирати)', byGoal.slice(0, 40).map(x => qrow(x, goalHit(x))), byGoal.length);
-    found += sec('Моби', ms.slice(0, 30).map(m => `<button class="reg" data-mob="${esc(m.key)}"><b>${esc(m.name)}${m.level ? ' ' + m.level : ''}</b><small>${m.qs.length} кв. · ${m.steps.length} тит. · ${m.pts.length} точок</small></button>`), ms.length);
+    found += sec('Моби', ms.slice(0, 30).map(m => `<button class="reg" data-mob="${esc(m.key)}"><b>${esc(m.name)}${lvTxt(m.level)}</b><small>${m.qs.length} кв. · ${m.steps.length} тит. · ${m.pts.length} точок</small></button>`), ms.length);
     found += sec('НПС', ns.slice(0, 30).map(n => `<button class="reg" data-npc="${n.key}"><b>${esc(n.name)}</b><small>${n.given.length + n.turn.length} кв.</small></button>`), ns.length);
     const ts = [];
     for (const c of D.chains) for (const st of c.steps) {
@@ -426,39 +429,95 @@ function listView(q = '') {
   try { history.replaceState(null, '', location.pathname); } catch (e) {}
 }
 
-const btnXY = p => `<button class="cd" data-x="${p[0]}" data-z="${p[1]}">${mapXY(p)}</button>`;
-// ціль квесту: якщо гілок кілька (вибір у діалозі) — гілки через «АБО», виконати треба лише одну
+// копіювання в буфер з коротким повідомленням (координати «341 413» — як у грі)
+function copyText(txt) {
+  const ok = () => toast('Скопійовано: ' + txt);
+  const fallback = () => { const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) {} a.remove(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(ok, fallback); else fallback();
+}
+let toastT = 0;
+function toast(msg) {
+  let el = $('#toast'); if (!el) { el = Object.assign(document.createElement('div'), {id: 'toast'}); document.body.append(el); }
+  el.textContent = msg; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1600);
+}
+const btnXY = p => `<button class="cd" data-x="${p[0]}" data-z="${p[1]}" title="Клік — скопіювати координати й показати на мапі">${mapXY(p)}</button>`;
+// моб у цілі: «вбити Моб (рів. 2) ×N» і/або «добути Предмет ×5 ← Моб (рів. 2)»; кількість предмета — скільки треба набрати, а не рівень моба
+const lvTxt = l => l ? ` (рів. ${l})` : '';
+function mobGoal(x, name, level, kill, dropName, dropNeed, xy) {
+  const b = `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + name + '|' + level)}">${esc(name)}</button>${lvTxt(level)}`;
+  const parts = [];
+  if (kill) parts.push(`вбити ${b} ×${kill}`);
+  if (dropName) parts.push(`добути ${esc(dropName)} ×${dropNeed || 1} ← ${kill ? esc(name) : b}`);
+  if (!parts.length) parts.push(`вбити ${b}`);
+  return parts.join(', ') + (xy ? ' ' + btnXY(xy) : '');
+}
+// ціль квесту: порядок підквестів береться з прапорців шаблону — «вибрати один» (або) чи «по черзі» (→)
 function goalHtml(x) {
-  const mobBtn = (n, l) => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + n + '|' + l)}">${esc(n)}</button>`;
-  const part = (m, i) => [...m.map(g => `вбити ${mobBtn(g[0], g[1])}${g[1] ? ' ' + g[1] : ''}${g[2] ? ' ×' + g[2] : ''}`), ...i.map(t => `зібрати ${esc(t[0])} ×${t[1]}`)].join(', ');
-  if (x.ch && x.ch.length > 1) {      // порядок підквестів береться з прапорців шаблону: «вибрати один» або «по черзі»
-    const brs = x.ch.map(b => part(b.m, b.i) || (b.n ? esc(b.n) : '')).filter(Boolean);
+  const siteM = x.m.map(g => mobGoal(x, g[0], g[1], g[2], g[7], g[4]));
+  // моби без лічильника вбивств + предмети: треба набрати предмети, вбиваючи цих мобів (а не вбити по черзі)
+  const mobsOnly = m => m.length && m.every(g => !g[2] && !g[3]);
+  const farm = (m, i) => `добути ${i.map(t => `${esc(t[0])} ×${t[1]}`).join(' + ')} (вбиваючи: ${m.map(g => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + g[0] + '|' + g[1])}">${esc(g[0])}</button>${lvTxt(g[1])}`).join(', ')})`;
+  const part = (m, i) => mobsOnly(m) && i.length ? farm(m, i) : [...m.map(g => mobGoal(x, g[0], g[1], g[2], g[3], g[4])), ...i.map(t => `зібрати ${esc(t[0])} ×${t[1]}`)].join(' + ');
+  const talk = tk => 'поговорити з: ' + tk.map(([id, n]) => npcs.has(String(id)) ? `<button class="qlink" data-npc="${id}">${esc(n)}</button>` : esc(n)).join(', ');
+  if (x.ch && x.ch.length > 1) {
+    const bs = x.ch.map(b => ({m: b.m, i: b.i, t: b.t, n: b.n}));
+    for (let k = 0; k + 1 < bs.length; k++) {     // гілка «вбити мобів» + наступна «зібрати предмети» — це одна дія: добувати предмети з цих мобів
+      if (mobsOnly(bs[k].m) && !bs[k].i.length && !bs[k + 1].m.length && bs[k + 1].i.length) { bs[k + 1] = {m: bs[k].m, i: bs[k + 1].i, t: [], n: ''}; bs.splice(k, 1); }
+    }
+    const brs = bs.map(b => part(b.m, b.i) || (b.t && b.t.length ? talk(b.t) : b.n ? esc(b.n) : '')).filter(Boolean);
     if (x.chk === 'or' && brs.length > 1) return brs.join(' <span class="or">або</span> ');
     if (x.chk === 'seq' && brs.length > 1) return 'по черзі: ' + brs.join(' <span class="or">→</span> ');
   }
-  const t = part(x.m, x.i);
+  const t = mobsOnly(x.m.map(g => [g[0], g[1], g[2], g[3]])) && x.i.length ? farm(x.m.map(g => [g[0], g[1]]), x.i) : [...siteM, ...x.i.map(t => `зібрати ${esc(t[0])} ×${t[1]}`)].join(' + ');
   if (t) return t;
-  const tk = (x.tk || []).map(([id, n]) => npcs.has(String(id)) ? `<button class="qlink" data-npc="${id}">${esc(n)}</button>` : esc(n));
-  return tk.length ? 'поговорити з: ' + tk.join(', ') + (x.ar && x.ar[1] ? ` → здати: ${npcs.has(String(x.ar[0])) ? `<button class="qlink" data-npc="${x.ar[0]}">${esc(x.ar[1])}</button>` : esc(x.ar[1])}` : '') : '';
+  return x.tk && x.tk.length ? talk(x.tk) + (x.ar && x.ar[1] ? ` → здати: ${npcs.has(String(x.ar[0])) ? `<button class="qlink" data-npc="${x.ar[0]}">${esc(x.ar[1])}</button>` : esc(x.ar[1])}` : '') : '';
+}
+// дерево підквестів, як у вікні завдань гри: квест → підквести (вкладено), у кожного своя ціль і хто приймає
+let TREES = {};
+function trGoals(x, gl) {
+  const mob = (n, l) => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + n + '|' + l)}">${esc(n)}</button>${lvTxt(l)}`;
+  return gl.map(g => {
+    if (g[0] === 'i') return `зібрати ${esc(g[1])} ×${g[2]}`;
+    const [, n, l, kill, dn, need] = g, p = [];
+    if (kill) p.push(`вбити ${mob(n, l)} ×${kill}`);
+    if (dn) p.push(`добути ${esc(dn)} ×${need || 1} ← ${kill ? esc(n) : mob(n, l)}`);
+    return p.length ? p.join(', ') : `вбити ${mob(n, l)}`;
+  }).join(' + ');
+}
+function finalTurn(n) { let cur = n; while (cur.c && cur.c.length) cur = cur.c[cur.c.length - 1]; return cur; }
+function trNode(x, n, parentK, i, endNode) {
+  const mark = parentK === 'seq' ? `<i class="tn">${i + 1}.</i>` : parentK === 'or' ? `<i class="tn">${i ? 'або' : '○'}</i>` : '';
+  const goals = trGoals(x, n.g || []);
+  const to = n.a && n !== endNode ? ` → здати: ${npcs.has(String(n.a[0])) ? `<button class="qlink" data-npc="${n.a[0]}">${esc(n.a[1])}</button>` : esc(n.a[1])}` : '';
+  const kids = n.c && n.c.length ? `<ul class="tr">${n.c.map((c, j) => trNode(x, c, n.k || 'all', j, endNode)).join('')}</ul>` : '';
+  return `<li>${mark}<b>${esc(n.n)}</b>${goals ? ' — ' + goals : ''}${to}${kids}</li>`;
+}
+// усе дерево без повтору назви квесту; наприкінці — кому здати (це закриває весь квест)
+function trHtml(x) {
+  const t = TREES[x.id]; if (!t) return '';
+  const end = finalTurn(t), fin = end.a || t.a;
+  const own = trGoals(x, t.g || []);
+  const list = t.c && t.c.length ? `<ul class="tr">${t.c.map((c, j) => trNode(x, c, t.k || 'all', j, end)).join('')}</ul>` : '';
+  const done = fin ? `<div class="qt-end">✔ Здати: ${npcs.has(String(fin[0])) ? `<button class="qlink" data-npc="${fin[0]}">${esc(fin[1])}</button>` : esc(fin[1])} — завершить квест «${esc(x.n)}»</div>` : '';
+  return `<div class="qt">${own ? `<div class="g-sub">${own}</div>` : ''}${list}${done}</div>`;
 }
 function qItem(x) {
-  const goal = x.m.map(m => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + m[0] + '|' + m[1])}">${esc(m[0])}</button> ${m[1]}${m[2] ? ' ×' + m[2] : ''}${m[3] ? ` → ${m[4] || ''} предм.` : ''}${m[5] ? ' ' + btnXY(m[5]) : ''}`)
+  const goal = x.m.map(m => mobGoal(x, m[0], m[1], m[2], m[7], m[4], m[5]))
     .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
   const nx = x.then.map(id => D.quests.find(q => q.id === id)).filter(Boolean);
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
   const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
   const ck = !!curChar(), lockR = ck && !canMark(x, me);
   return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ' disabled title="Квест іншої раси, класу чи статі: у лічильник не йде"' : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl">${x.l}</span><div><div class="qn">${esc(x.n)}</div>` +
-    `<div class="qm">${esc(x.c)} · ${who}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
+    `<div class="qm">${esc(x.c)} · ${who}${x.gp && !x.src ? ' ' + btnXY(x.gp) : ''}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
     x.rc.map(r => `<span class="bd st">старт: ${esc(RACE[r] || r)}</span>`).join('') +
     (x.cl.length && x.cl.length < 10 ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
     (x.sx ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
     (x.pre.length && !preDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
     `<div class="qd">` +
     (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
-    (x.gp ? `<p>Видає: ${npcLink(x.g, x.gp)} ${btnXY(x.gp)}</p>` : '') +
     (x.a ? `<p>Здати: ${npcLink(x.a, x.ap)}${x.ap ? ' ' + btnXY(x.ap) : ''}</p>` : '') +
-    (x.ch && x.ch.length > 1 && x.chk ? `<p>Ціль: ${goalHtml(x)}</p>` : goal.length ? `<p>Ціль: ${goal.join('; ')}</p>` : x.tk && x.tk.length ? `<p>Ціль: ${goalHtml(x)}</p>` : '') +
+    (TREES[x.id] ? trHtml(x) : x.ch && x.ch.length > 1 && x.chk ? `<p>Ціль: ${goalHtml(x)}</p>` : goal.length ? `<p>Ціль: ${goal.join('; ')}</p>` : x.tk && x.tk.length ? `<p>Ціль: ${goalHtml(x)}</p>` : '') +
     x.t.map(t => { const c = D.chains.find(c => c.n === t[0]), st = c && c.steps.find(st => st.game === t[1] || st.guide === t[1]);
       return `<p class="ti">⚔ Титул ${st ? `<button class="qlink" data-title="${c.n}.${st.k}">«${esc(t[1])}»</button>` : `«${esc(t[1])}»`} (ланц. ${t[0]}) — ті самі моби: ${esc(t[2])}</p>`; }).join('') +
     (nx.length ? `<p>↳ далі: ${nx.map(n => go(n.id, n.n) + ` (${n.l})`).join(', ')}</p>` : '') + `</div></li>`;
@@ -622,7 +681,7 @@ function openQuest(id, pan) {
     for (const p of sp) {
       pts.push(p);
       L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
-        .bindTooltip(`${esc(m[0])} ${m[1]}${m[2] ? ' ×' + m[2] : ''}`, {direction: 'top', offset: [0, -4]});
+        .bindTooltip(`${esc(m[0])}${lvTxt(m[1])}${m[2] ? ' ×' + m[2] : ''}`, {direction: 'top', offset: [0, -4]});
     }
   }
   for (const i of x.i) {   // місця збору: усі точки шахти / трави (якщо їх нема — одна точка автошляху)
@@ -866,7 +925,7 @@ $('#list').addEventListener('click', e => {
     map.flyTo(toLL(p), Math.max(map.getZoom(), 0), {duration: .5});
     const pin = L.marker(toLL(p), {icon: icon('mk hot', '')}).addTo(qMarks);
     setTimeout(() => qMarks.removeLayer(pin), 2500);
-    try { navigator.clipboard.writeText(t.textContent.trim()); } catch (er) {}
+    copyText(t.textContent.trim());
     return;
   }
   if (t.classList.contains('step')) {
@@ -1076,6 +1135,9 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   buildMobs();
   buildLinks();
   buildNpcDots(); refreshNpcDots();
+  fetch('trees.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {}).then(t => {      // дерева підквестів підвантажуємо після основних даних
+    TREES = t; if (sel && sel.kind !== 'guide') select(sel.kind, sel.id, false);
+  }).catch(() => {});
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
   // службові завдання: зараховуються самі при створенні персонажа (у лічильнику виконаних)
   const autoFor = cls => [...D.auto.all, ...(D.auto.cls[cls] || [])];
