@@ -307,6 +307,7 @@ function buildMobs() {
     return mobs.get(k);
   };
   const add = (m, sp) => { for (const p of sp || []) { const id = p[0] + ',' + p[1]; if (!m.seen.has(id)) { m.seen.add(id); m.pts.push(p); } } };
+  // автоматичні квести-кроки титулів (без видавця) — це вкладка «Титули», у завданнях моба їх нема
   for (const x of D.quests) for (const g of x.m) { const m = get(g[0], g[1], x.mp); if (!m.qs.includes(x)) m.qs.push(x); add(m, g[6] && g[6].length ? g[6] : g[5] ? [g[5]] : []); }
   for (const c of D.chains) for (const st of c.steps) for (const [name, lvl, sp] of st.mobs || []) { const m = get(name, lvl); m.steps.push([c, st]); add(m, sp); }
   for (const [name, lvl, sp] of D.allMobs || []) add(get(name, lvl), sp);   // усі моби світу (фільтр «Усі моби»)
@@ -335,12 +336,18 @@ function buildLinks() {
   }
   for (const m of mobs.values()) m.steps = stepsOfMob.get(m.key) || [];
 }
+let titleQIds = null;
+const isTitleQ = x => { if (!titleQIds) { titleQIds = new Set(); for (const c of D.chains) for (const st of c.steps) for (const id of st.qid || []) titleQIds.add(id); } return !x.g && !x.src && titleQIds.has(x.id); };
 const titleBtns = (list, max = 3) => list.slice(0, max).map(([c, st]) => `<button class="qlink" data-title="${c.n}.${st.k}">${esc(st.game || st.guide || 'крок ' + st.k)}</button>`).join(', ');
 let showItem = false;  // квести, що беруться з предмета («Оригінал», «Оракул»…), — сховані
 
 // --- вибірка за зоною / регіоном
 const zonesOfSel = () => !sel ? [] : sel.kind === 'z' ? [sel.id] : sel.kind === 'r' ? regById[sel.id].properties.zones : [];
 function questsAll() {
+  const L = questsRaw();
+  return L.filter(x => !isTitleQ(x));   // автоматичні квести титулів — окремий функціонал, у «Титулах»
+}
+function questsRaw() {
   if (sel.kind === 'm') return mobs.get(sel.id).qs;
   if (sel.kind === 'n') return npcs.get(sel.id).given;
   if (sel.kind === 'map') return D.quests.filter(x => x.mp === sel.id);
@@ -390,14 +397,14 @@ function listView(q = '') {
       || D.quests.some(x => x.r === p.id && (x.n + ' ' + x.g).toLowerCase().includes(q))
       || D.chains.some(c => c.region === p.id && (c.name.toLowerCase().includes(q) || c.steps.some(s => (s.game + ' ' + s.guide).toLowerCase().includes(q))));
   };
-  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
+  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && !isTitleQ(x) && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
     const races = [...new Set(rq.flatMap(x => x.rc))].filter(rc => rq.filter(x => x.rc.includes(rc)).length >= 5).map(rc => RACE[rc]);
     return `<button class="reg" data-r="${p.id}"><b>${esc(p.name)}</b>` + (races.length ? `<span class="st">старт: ${esc(races.join(', '))}</span>` : '') +
       (p.chains.length ? `<span class="chips">${p.chains.map(n => `<span class="chip" style="background:${col(n)}">${n}</span>`).join('')}</span>` : '') +
       `<small>${curChar() ? nd + '/' : ''}${nq} зав.</small></button>`; };
   const rs = D.regions.filter(hit);
   const a = rs.filter(r => r.properties.chains.length), b = rs.filter(r => !r.properties.chains.length);
-  const nOut = D.quests.filter(x => x.r == null && !x.mp && (!q || x.n.toLowerCase().includes(q))).length;
+  const nOut = D.quests.filter(x => x.r == null && !x.mp && !isTitleQ(x) && (!q || x.n.toLowerCase().includes(q))).length;
   const mapRows = !q ? Object.entries(D.maps || {}).map(([id, m]) => `<button class="reg" data-map="${id}"><b>${esc(m.name)}</b><small>${D.quests.filter(x => x.mp === id).length} зав.</small></button>`).join('') : '';
   // пошук за всім: квести, ціль квесту (моб / що збирати), НПС, титули (назва, ціль, моби)
   let found = '';
@@ -406,9 +413,9 @@ function listView(q = '') {
     const where = x => x.mp ? D.maps[x.mp].name : x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : 'поза світом';
     const qrow = (x, extra) => `<button class="reg" data-goto="${x.id}"><b>${esc(x.n)}</b><small>${extra ? esc(extra) + ' · ' : ''}${x.l} · ${esc(x.g || 'авто')} · ${esc(where(x))}</small></button>`;
     const sec = (title, rows, total) => rows.length ? `<p class="sep">${title} (${rows.length}${total > rows.length ? '+' : ''})</p>` + rows.join('') : '';
-    const byName = D.quests.filter(x => has(x.n)).sort((x, y) => x.l - y.l);
+    const byName = D.quests.filter(x => !isTitleQ(x) && has(x.n)).sort((x, y) => x.l - y.l);
     const goalHit = x => { const m = x.m.find(m => has(m[0])), i = x.i.find(i => has(i[0])); return m ? 'моб: ' + m[0] : i ? 'збір: ' + i[0] : ''; };
-    const byGoal = D.quests.filter(x => !has(x.n) && goalHit(x)).sort((x, y) => x.l - y.l);
+    const byGoal = D.quests.filter(x => !isTitleQ(x) && !has(x.n) && goalHit(x)).sort((x, y) => x.l - y.l);
     const ns = [...npcs.values()].filter(n => has(n.name));
     const ms = [...mobs.values()].filter(m => has(m.name)).sort((a, b) => b.qs.length + b.steps.length - a.qs.length - a.steps.length);
     found += sec('Квести', byName.slice(0, 40).map(x => qrow(x)), byName.length);
@@ -559,9 +566,17 @@ function titlesTab(cs) {
       `<div class="tt">${esc(s.game || s.guide || (s.has_title ? 'Титул' : 'Проміжний квест'))}` +
       (s.game && s.guide && s.guide !== s.game ? ` <span class="g">(у гайді: ${esc(s.guide)})</span>` : '') + '</div>' +
       (s.bonus ? `<div class="bn">${esc(s.bonus)}</div>` : '') +
-      `<div class="q">Завдання: ${s.quests.length ? s.quests.map((n, i) => (s.qid || [])[i] && questById.has(s.qid[i]) ? `<button class="qlink" data-goto="${s.qid[i]}">${esc(n)}</button>` : esc(n)).join(', ') : '—'}${s.note ? ' · ' + esc(s.note) : ''}</div>` +
+      stepQHtml(s) +
       ((s.mobs || []).length ? `<div class="q">Моби: ${s.mobs.map(([n, l]) => `<button class="qlink" data-mob="${esc(n + '|' + (l || 0))}">${esc(n)}${l ? ' ' + l : ''}</button>`).join(', ')}</div>` : '') +
       `<ul class="todo">${s.todo.map(t => `<li>${todoHtml(t, s)}</li>`).join('')}</ul></div></li>`).join('')}</ol></section>`).join('');
+}
+
+// квести кроку титулу: автоматичні квести самого титулу не показуємо — це окремий функціонал
+function stepQHtml(s) {
+  const real = (s.quests || []).map((n, i) => [n, (s.qid || [])[i]]).filter(([n, id]) => !(id && questById.has(id) && isTitleQ(questById.get(id))));
+  const parts = real.map(([n, id]) => id && questById.has(id) ? `<button class="qlink" data-goto="${id}">${esc(n)}</button>` : esc(n));
+  const t = parts.join(', ') + (s.note ? (parts.length ? ' · ' : '') + esc(s.note) : '');
+  return t ? `<div class="q">${parts.length ? 'Завдання: ' : ''}${t}</div>` : '';
 }
 
 const npcListHtml = f => {
