@@ -472,7 +472,7 @@ function goalHtml(x) {
   }
   const t = mobsOnly(x.m.map(g => [g[0], g[1], g[2], g[3]])) && x.i.length ? farm(x.m.map(g => [g[0], g[1]]), x.i) : [...siteM, ...x.i.map(t => `зібрати ${esc(t[0])} ×${t[1]}`)].join(' + ');
   if (t) return t;
-  return x.tk && x.tk.length ? talk(x.tk) + (x.ar && x.ar[1] ? ` → здати: ${npcs.has(String(x.ar[0])) ? `<button class="qlink" data-npc="${x.ar[0]}">${esc(x.ar[1])}</button>` : esc(x.ar[1])}` : '') : '';
+  return x.tk && x.tk.length ? talk(x.tk) : '';
 }
 // дерево підквестів, як у вікні завдань гри: квест → підквести (вкладено), у кожного своя ціль і хто приймає
 let TREES = {};
@@ -503,6 +503,14 @@ function trHtml(x) {
   const done = fin ? `<div class="qt-end">✔ Здати: ${npcs.has(String(fin[0])) ? `<button class="qlink" data-npc="${fin[0]}">${esc(fin[1])}</button>` : esc(fin[1])} — завершить квест «${esc(x.n)}»</div>` : '';
   return `<div class="qt">${own ? `<div class="g-sub">${own}</div>` : ''}${list}${done}</div>`;
 }
+// кому здати квест: НПС здачі, а якщо нагороду видає той самий, хто й видав, — він
+function endHtml(x) {
+  const t = x.ar && x.ar[1] ? {id: x.ar[0], name: x.ar[1], pos: null} : x.a ? {name: x.a, pos: x.ap, id: 0} : x.g ? {name: x.g, pos: x.gp, id: x.gi} : null;
+  if (!t) return '';
+  const link = t.id && npcs.has(String(t.id)) ? `<button class="qlink" data-npc="${t.id}">${esc(t.name)}</button>` : t.pos ? npcLink(t.name, t.pos) : esc(t.name);
+  return `<div class="qt-end">✔ Здати: ${link}${t.pos ? ' ' + btnXY(t.pos) : ''}</div>`;
+}
+const qBody = x => { if (TREES[x.id]) return trHtml(x); const g = goalHtml(x); return `<div class="qt">${g ? `<div class="g-goal">🎯 ${g}</div>` : ''}${endHtml(x)}</div>`; };
 function qItem(x) {
   const goal = x.m.map(m => mobGoal(x, m[0], m[1], m[2], m[7], m[4], m[5]))
     .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
@@ -518,8 +526,7 @@ function qItem(x) {
     (x.pre.length && !preDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
     `<div class="qd">` +
     (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
-    (x.a ? `<p>Здати: ${npcLink(x.a, x.ap)}${x.ap ? ' ' + btnXY(x.ap) : ''}</p>` : '') +
-    (TREES[x.id] ? trHtml(x) : x.ch && x.ch.length > 1 && x.chk ? `<p>Ціль: ${goalHtml(x)}</p>` : goal.length ? `<p>Ціль: ${goal.join('; ')}</p>` : x.tk && x.tk.length ? `<p>Ціль: ${goalHtml(x)}</p>` : '') +
+    qBody(x) +
     x.t.map(t => { const c = D.chains.find(c => c.n === t[0]), st = c && c.steps.find(st => st.game === t[1] || st.guide === t[1]);
       return `<p class="ti">⚔ Титул ${st ? `<button class="qlink" data-title="${c.n}.${st.k}">«${esc(t[1])}»</button>` : `«${esc(t[1])}»`} (ланц. ${t[0]}) — ті самі моби: ${esc(t[2])}</p>`; }).join('') +
     (nx.length ? `<p>↳ далі: ${nx.map(n => go(n.id, n.n) + ` (${n.l})`).join(', ')}</p>` : '') + `</div></li>`;
@@ -760,6 +767,7 @@ function guideModel() {
     const keep = all.filter(x => !x.pre.some(a => questById.has(a[0]) && !ids.has(a[0])));
     again = keep.length !== all.length; all = keep;
   }
+  all = all.filter(x => !(x.k === false && (/осен/i.test(x.n) || x.i.some(i => /осен/i.test(i[0])))));   // свято Середини осені
   const funcs = all.filter(isFunc);
   const nodes = all.filter(x => !isFunc(x));
   // функційні квести йдуть серіями (склад, гардероб, сумки…): кожен наступний відкривається після попереднього; число в назві — кількість комірок
@@ -809,18 +817,17 @@ function gRow(m, x, stage = '', depth = 0) {
   const bl = m.blockers(x);
   const tip = st === 'high' ? ` data-tip="Потрібен ${m.eff.get(x.id)} рівень"` : '';
   const after = st === 'lock' ? `<div class="g-sub">🔒 після: ${bl.map(a => `<button class="qlink" data-goto="${a[0]}">${esc(a[1])}</button>`).join(', ')}</div>` : '';
-  const turn = x.a ? ` · здати: ${npcLink(x.a, x.ap)}` : '';
   return `<li class="g-q st-${st}" data-q="${x.id}"${depth ? ` style="margin-left:${Math.min(depth, 6) * 12}px"` : ''}><input type="checkbox" class="qdone" aria-label="Виконано"${isDone(x) ? ' checked' : ''}><span class="lvl">${m.eff.has(x.id) ? m.eff.get(x.id) : (x.l || '—')}</span><div>` +
-    `<div class="qn"><button class="qlink" data-goto="${x.id}"${tip}>${esc(x.n)}</button>${shared.length ? `<span class="g-mob" data-tip="Той самий моб у кількох квестах/титулах: ${esc(shared.map(k => k.split('|')[0]).join(', '))}">🎯</span>` : ''}</div>` +
-    `<div class="g-sub">${stage ? `<b>${stage}</b> · ` : ''}${cellsInfo(x)}${n ? `<button class="qlink" data-npc="${n.key}">${esc(n.name)}</button>${x.gp ? ' ' + btnXY(x.gp) : ''}` : esc(x.g || 'видається автоматично після попереднього')}${placeOf(x) ? ' · ' + esc(placeOf(x)) : ''}${TREES[x.id] ? '' : turn}</div>${after}${TREES[x.id] ? (st === 'ok' ? trHtml(x) : `<details class="g-tr"><summary>кроки квесту</summary>${trHtml(x)}</details>`) : (g => g ? `<div class="g-goal">🎯 ${g}</div>` : '')(goalHtml(x))}</div></li>`;
+    `<div class="qn">${stage ? `<i class="tn">${stage}.</i>` : ''}<button class="qlink" data-goto="${x.id}"${tip}>${esc(x.n)}</button>${shared.length ? `<span class="g-mob" data-tip="Той самий моб у кількох квестах/титулах: ${esc(shared.map(k => k.split('|')[0]).join(', '))}">🎯</span>` : ''}</div>` +
+    `<div class="g-sub">${cellsInfo(x)}${n ? `<button class="qlink" data-npc="${n.key}">${esc(n.name)}</button>${x.gp ? ' ' + btnXY(x.gp) : ''}` : esc(x.g || 'видається автоматично після попереднього')}${placeOf(x) ? ' · ' + esc(placeOf(x)) : ''}</div>${after}${TREES[x.id] && st !== 'ok' ? `<details class="g-tr"><summary>кроки квесту</summary>${qBody(x)}</details>` : qBody(x)}</div></li>`;
 }
 function gTree(m, x, show) {
   const all = []; const walk = (y, d) => { all.push([y, d]); for (const k of m.kids.get(y.id) || []) walk(k, d + 1); }; walk(x, 0);
   if (all.length === 1) return gRow(m, x);
   const done = all.filter(([y]) => isDone(y)).length, lv = all.map(([y]) => m.eff.get(y.id));
   const open = all.some(([y]) => m.state(y) === 'ok');
-  const rows = all.map(([y, d], i) => gRow(m, y, `етап ${i + 1} з ${all.length}`, d)).join('');
-  return `<li><details class="g-chain"${open ? ' open' : ''}><summary>⛓ Ланцюг квестів «${esc(x.n)}» <small>${all.length} етапів · рівні ${Math.min(...lv)}–${Math.max(...lv)} · виконано ${done}/${all.length}</small></summary><ul class="g">${rows}</ul></details></li>`;
+  const rows = all.map(([y, d], i) => gRow(m, y, i + 1, d)).join('');
+  return `<li><details class="g-chain"${open ? ' open' : ''}><summary>⛓ Ланцюг «${esc(x.n)}» <small>${all.length} ${all.length < 5 ? 'квести' : 'квестів'} · рівні ${Math.min(...lv)}${Math.max(...lv) > Math.min(...lv) ? '–' + Math.max(...lv) : ''} · виконано ${done}/${all.length}</small></summary><ul class="g">${rows}</ul></details></li>`;
 }
 function guideView() {
   sel = {kind: 'guide', id: guideTab}; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
