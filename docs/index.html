@@ -786,7 +786,9 @@ function setMap(id) {
     }}).addTo(map);
     instLabels = L.layerGroup((m.zones || []).filter(f => f.properties.a >= 40000).map(f =>
       L.marker([f.properties.lz, f.properties.lx], {icon: icon('lb z', esc(f.properties.n)), interactive: false, keyboard: false})));
-    const b = L.latLngBounds(m.bounds); map.setMaxBounds(b.pad(.15)); map.fitBounds(b, padView());
+    const b = L.latLngBounds(m.bounds); map.setMaxBounds(b.pad(.15));
+    const zb = instZones.getBounds();     // стартовий кадр — по зонах карти (решта — порожня територія)
+    map.fitBounds(zb.isValid() ? zb.pad(.08) : b, padView());
   } else {
     $('#basesel').hidden = true;
     worldTiles.forEach(l => l.addTo(map)); zoneLayer.addTo(map);
