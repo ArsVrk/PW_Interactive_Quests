@@ -492,7 +492,7 @@ function trNode(x, n, parentK, i, endNode) {
   const goals = trGoals(x, n.g || []);
   const to = n.a && n !== endNode ? ` → здати: ${npcs.has(String(n.a[0])) ? `<button class="qlink" data-npc="${n.a[0]}">${esc(n.a[1])}</button>` : esc(n.a[1])}` : '';
   const kids = n.c && n.c.length ? `<ul class="tr">${n.c.map((c, j) => trNode(x, c, n.k || 'all', j, endNode)).join('')}</ul>` : '';
-  return `<li>${mark}<b>${esc(n.n)}</b>${goals ? ' — ' + goals : ''}${to}${kids}</li>`;
+  return `<li>${mark}<b>${esc(n.n)}</b>${goals ? ' — 🎯 ' + goals : ''}${to}${kids}</li>`;
 }
 // усе дерево без повтору назви квесту; наприкінці — кому здати (це закриває весь квест)
 function trHtml(x) {
@@ -501,7 +501,7 @@ function trHtml(x) {
   const own = trGoals(x, t.g || []);
   const list = t.c && t.c.length ? `<ul class="tr">${t.c.map((c, j) => trNode(x, c, t.k || 'all', j, end)).join('')}</ul>` : '';
   const done = fin ? `<div class="qt-end">✔ Здати: ${npcs.has(String(fin[0])) ? `<button class="qlink" data-npc="${fin[0]}">${esc(fin[1])}</button>` : esc(fin[1])} — завершить квест «${esc(x.n)}»</div>` : '';
-  return `<div class="qt">${own ? `<div class="g-sub">${own}</div>` : ''}${list}${done}</div>`;
+  return `<div class="qt">${own ? `<div class="g-goal">🎯 ${own}</div>` : ''}${list}${done}</div>`;
 }
 // кому здати квест: НПС здачі, а якщо нагороду видає той самий, хто й видав, — він
 function endHtml(x) {
@@ -818,7 +818,7 @@ function gRow(m, x, stage = '', depth = 0) {
   const tip = st === 'high' ? ` data-tip="Потрібен ${m.eff.get(x.id)} рівень"` : '';
   const after = st === 'lock' ? `<div class="g-sub">🔒 після: ${bl.map(a => `<button class="qlink" data-goto="${a[0]}">${esc(a[1])}</button>`).join(', ')}</div>` : '';
   return `<li class="g-q st-${st}" data-q="${x.id}"${depth ? ` style="margin-left:${Math.min(depth, 6) * 12}px"` : ''}><input type="checkbox" class="qdone" aria-label="Виконано"${isDone(x) ? ' checked' : ''}><span class="lvl">${m.eff.has(x.id) ? m.eff.get(x.id) : (x.l || '—')}</span><div>` +
-    `<div class="qn">${stage ? `<i class="tn">${stage}.</i>` : ''}<button class="qlink" data-goto="${x.id}"${tip}>${esc(x.n)}</button>${shared.length ? `<span class="g-mob" data-tip="Той самий моб у кількох квестах/титулах: ${esc(shared.map(k => k.split('|')[0]).join(', '))}">🎯</span>` : ''}</div>` +
+    `<div class="qn">${stage ? `<i class="tn">${stage}.</i>` : ''}<button class="qlink" data-goto="${x.id}"${tip}>${esc(x.n)}</button>${shared.length ? `<span class="g-mob" data-tip="Той самий моб є ще в інших квестах чи титулах: ${esc(shared.map(k => k.split('|')[0]).join(', '))} — можна вбивати разом">🔗 разом</span>` : ''}</div>` +
     `<div class="g-sub">${cellsInfo(x)}${n ? `<button class="qlink" data-npc="${n.key}">${esc(n.name)}</button>${x.gp ? ' ' + btnXY(x.gp) : ''}` : esc(x.g || 'видається автоматично після попереднього')}${placeOf(x) ? ' · ' + esc(placeOf(x)) : ''}</div>${after}${TREES[x.id] && st !== 'ok' ? `<details class="g-tr"><summary>кроки квесту</summary>${qBody(x)}</details>` : qBody(x)}</div></li>`;
 }
 function gTree(m, x, show) {
