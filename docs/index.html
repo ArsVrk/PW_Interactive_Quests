@@ -130,6 +130,8 @@ li.g-q.st-lock .qn::after{content:" 🔒";font-weight:400}li.g-q.st-high .qn{col
 .qt ul.tr{list-style:none;margin:2px 0 2px 0;padding-left:16px;border-left:2px solid var(--line)}.qt>ul.tr{padding-left:0;border:0}
 .qt li{margin:3px 0;font-size:14px}
 #toast{position:fixed;z-index:4000;left:50%;bottom:28px;transform:translate(-50%,20px);background:#000d;color:#fff;padding:8px 14px;border-radius:10px;font:15px "PT Sans",sans-serif;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}#toast.on{opacity:1;transform:translate(-50%,0)}.qt-end{margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--chip);font-size:14px}.tn{font-style:normal;font-weight:700;color:var(--acc);margin-right:6px;display:inline-block;min-width:18px}
+.g-tr{margin:3px 0}.g-tr>summary{cursor:pointer;color:var(--acc);font-size:13px}
+.g-q .qt{margin:3px 0}
 .g-goal{font-size:13px;margin:2px 0}.or{color:var(--acc);margin:0 3px}
 .g-stats{color:var(--mute);font-size:14px;margin:6px 2px 4px}height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
 #cfgbtn:hover,#cfgbtn[aria-expanded=true]{background:var(--chip)}
@@ -810,7 +812,7 @@ function gRow(m, x, stage = '', depth = 0) {
   const turn = x.a ? ` · здати: ${npcLink(x.a, x.ap)}` : '';
   return `<li class="g-q st-${st}" data-q="${x.id}"${depth ? ` style="margin-left:${Math.min(depth, 6) * 12}px"` : ''}><input type="checkbox" class="qdone" aria-label="Виконано"${isDone(x) ? ' checked' : ''}><span class="lvl">${m.eff.has(x.id) ? m.eff.get(x.id) : (x.l || '—')}</span><div>` +
     `<div class="qn"><button class="qlink" data-goto="${x.id}"${tip}>${esc(x.n)}</button>${shared.length ? `<span class="g-mob" data-tip="Той самий моб у кількох квестах/титулах: ${esc(shared.map(k => k.split('|')[0]).join(', '))}">🎯</span>` : ''}</div>` +
-    `${(g => g ? `<div class="g-goal">🎯 ${g}</div>` : '')(goalHtml(x))}<div class="g-sub">${stage ? `<b>${stage}</b> · ` : ''}${cellsInfo(x)}${n ? `<button class="qlink" data-npc="${n.key}">${esc(n.name)}</button>` : esc(x.g || 'видається автоматично після попереднього')}${placeOf(x) ? ' · ' + esc(placeOf(x)) : ''}${turn}</div>${after}</div></li>`;
+    `<div class="g-sub">${stage ? `<b>${stage}</b> · ` : ''}${cellsInfo(x)}${n ? `<button class="qlink" data-npc="${n.key}">${esc(n.name)}</button>${x.gp ? ' ' + btnXY(x.gp) : ''}` : esc(x.g || 'видається автоматично після попереднього')}${placeOf(x) ? ' · ' + esc(placeOf(x)) : ''}${TREES[x.id] ? '' : turn}</div>${after}${TREES[x.id] ? (st === 'ok' ? trHtml(x) : `<details class="g-tr"><summary>кроки квесту</summary>${trHtml(x)}</details>`) : (g => g ? `<div class="g-goal">🎯 ${g}</div>` : '')(goalHtml(x))}</div></li>`;
 }
 function gTree(m, x, show) {
   const all = []; const walk = (y, d) => { all.push([y, d]); for (const k of m.kids.get(y.id) || []) walk(k, d + 1); }; walk(x, 0);
@@ -1136,7 +1138,7 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   buildLinks();
   buildNpcDots(); refreshNpcDots();
   fetch('trees.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {}).then(t => {      // дерева підквестів підвантажуємо після основних даних
-    TREES = t; if (sel && sel.kind !== 'guide') select(sel.kind, sel.id, false);
+    TREES = t; if (sel && sel.kind === 'guide') guideView(); else if (sel) select(sel.kind, sel.id, false);
   }).catch(() => {});
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
   // службові завдання: зараховуються самі при створенні персонажа (у лічильнику виконаних)
