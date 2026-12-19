@@ -688,9 +688,13 @@ function select(kind, id, focus) {
     `<button data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.reduce((n, c) => n + c.steps.filter(st => st.has_title).length, 0)})</button></div>` +
     `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
   drawMarks(qs, cs);
-  if (kind === 'm') for (const p of mobs.get(id).pts) {
-    L.circleMarker(toLL(p), {radius: 5, color: mobs.get(id).mine ? '#002a10' : '#2a0000', weight: 1.5, fillColor: mobs.get(id).mine ? '#4fd67a' : '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
-      .bindTooltip(`${mobs.get(id).mine ? '⛏ ' : ''}${esc(mobs.get(id).name)}${mobs.get(id).level ? ' ' + mobs.get(id).level : ''}`, {direction: 'top', offset: [0, -4]});
+  selMob = [];
+  if (kind === 'm') for (const p of mobs.get(id).pts) {     // вибраний моб: яскрава точка з білим ободом (фонові точки при цьому тьмяніють)
+    const mine = mobs.get(id).mine, ll = toLL(p), r = mobR(true);
+    const halo = L.circleMarker(ll, {radius: r + 2.5, color: '#fff', weight: 2, fillOpacity: 0, interactive: false}).addTo(qMarks);
+    const dot = L.circleMarker(ll, {radius: r, color: mine ? '#002a10' : '#5a0000', weight: 1.5, fillColor: mine ? '#2fe673' : '#ff2a1a', fillOpacity: 1}).addTo(qMarks)
+      .bindTooltip(`${mine ? '⛏ ' : ''}${esc(mobs.get(id).name)}${mobs.get(id).level ? ' ' + mobs.get(id).level : ''}`, {direction: 'top', offset: [0, -4]});
+    selMob.push([dot, halo]);
   }
   try { history.replaceState(null, '', kind === 'm' ? location.pathname : kind === 'map' ? '#map-' + id : kind === 'z' && String(id).includes(':') ? '#map-' + String(id).split(':')[0] : '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
   if (focus && kind === 'm') {
@@ -1075,15 +1079,19 @@ function refreshNpcDots(drawn = []) {
 }
 
 // --- усі моби світу: лише ті, що в кадрі (щоб не вантажити слабкі ПК тисячами точок)
+// розмір точок моба залежить від масштабу: далеко — крупніші, щоб було видно; зблизька — дрібніші, щоб не зливались
+let selMob = [];
+const mobR = sel => { const z = map.getZoom(); return sel ? Math.max(3.2, Math.min(6.5, 6.5 - (z + 2) * .8)) : Math.max(2, Math.min(3.5, 3.5 - (z + 1.25) * .5)); };
+map.on('zoomend', () => selMob.forEach(([d, h]) => { d.setRadius(mobR(true)); h.setRadius(mobR(true) + 2.5); }));
 const mobDots = L.layerGroup().addTo(map);
 function syncMobLayer() {
   mobDots.clearLayers();
   if (!cfg.allMobs || !D || map.getZoom() < -1.25) return;
-  const b = map.getBounds().pad(.15); let n = 0;
+  const b = map.getBounds().pad(.15), dim = !!(sel && sel.kind === 'm'); let n = 0;
   for (const [name, lvl, pts] of (curMap ? D.maps[curMap].allMobs : D.allMobs) || []) for (const p of pts) {
     if (!b.contains(toLL(p))) continue;
     if (++n > 3000) return;
-    L.circleMarker(toLL(p), {radius: 3.5, color: '#2a0000', weight: 1, fillColor: '#ff8a7a', fillOpacity: .9}).addTo(mobDots)
+    L.circleMarker(toLL(p), dim ? {radius: mobR(false) - .5, weight: 0, fillColor: '#ff8a7a', fillOpacity: .28} : {radius: mobR(false), color: '#2a0000', weight: 1, fillColor: '#ff8a7a', fillOpacity: .9}).addTo(mobDots)
       .bindTooltip(`${esc(name)} ${lvl || ''}`, {direction: 'top', offset: [0, -3]}).on('click', () => select('m', `${curMap ? curMap + ':' : ''}${name}|${lvl || 0}`, true));
   }
 }
