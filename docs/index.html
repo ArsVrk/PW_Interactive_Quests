@@ -1225,6 +1225,10 @@ $('#list').addEventListener('click', e => {
     e.stopPropagation();
     const li = e.target.closest('li'), key = li.dataset.c + '.' + li.dataset.k;
     if (e.target.checked) c.t[key] = 1; else delete c.t[key];
+    // у грі квест, що видає титул, теж виконаний і рахується в «Виконаних завданнях»: ставимо/знімаємо його разом із титулом
+    const ch = D.chains.find(ch => ch.n == li.dataset.c), st = ch && ch.steps.find(s2 => s2.k == li.dataset.k);
+    const aw = st ? (st.qid || []).map(id => questById.get(id)).filter(x => x && QK.has(x.id) && (isTitleQ(x) || !(st.qid || []).some(i2 => questById.get(i2) && isTitleQ(questById.get(i2))))) : [];
+    for (const x of aw.slice(-1)) { if (e.target.checked) c.q[x.id] = 1; else delete c.q[x.id]; }
     li.classList.toggle('done', e.target.checked); saveStore(); updateChar(); return;
   }
   const t = e.target.closest('button,li.step,.qs>li');
@@ -1495,7 +1499,7 @@ let QK = new Map(), TK = new Set();
 function stats(c) {
   let q = 0, t = 0;
   const m = {cls: String(c.cls), sex: c.sex};
-  for (const id in c.q) { const x = QK.get(+id); if (x && canMark(x, m)) q++; }
+  for (const id in c.q) if (QK.has(+id)) q++;      // як у грі: усі виконані записи лічильника, незалежно від класу й статі
   for (const k in c.t) if (TK.has(k)) t++;
   return {q, t};
 }
