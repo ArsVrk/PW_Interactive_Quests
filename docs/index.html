@@ -23,6 +23,9 @@ body.closed aside{transform:translateX(calc(100% + 24px));opacity:0;pointer-even
 body.closed #tog{display:block}
 #hide{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
 #hide:hover,#copylink:hover{background:var(--chip)}
+.hl{background:var(--chip)!important;outline:2px solid var(--acc);outline-offset:-2px;border-radius:8px}
+.hring{width:32px;height:32px;border-radius:50%;border:3px solid #ffe066;background:#ffe06633;box-shadow:0 0 0 2px #000a;transform:translate(-50%,-50%);animation:pulse 1.1s ease-in-out infinite}@keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.35);opacity:.55}}
+.hello{background:var(--chip);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 10px;font-size:15px}.hello .cact{margin-top:8px}
 .qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
 .qf input{width:62px;font:15px "PT Sans",sans-serif;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .chipb{font:700 13px "PT Sans",sans-serif;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;min-height:32px}
@@ -360,6 +363,22 @@ function buildMobs() {
   for (const [name, lvl, sp] of D.allMobs || []) add(get(name, lvl), sp);   // усі моби світу (фільтр «Усі моби»)
   for (const [mid, mm] of Object.entries(D.maps || {})) for (const [name, lvl, sp] of mm.allMobs || []) add(get(name, lvl, mid), sp);
 }
+// підсвітка при наведенні: рядок списку (NPC, квест, крок титулу, моб) → кільце на мапі; маркер NPC на мапі → рядки списку
+const hoverLayer = L.layerGroup().addTo(map);
+function hoverPts(t) {
+  if (t.dataset.npc && npcs.has(t.dataset.npc)) { const n = npcs.get(t.dataset.npc); return (n.mp || '') === curMap ? [n.pos] : []; }
+  if (t.dataset.q) { const x = questById.get(+t.dataset.q); const n = x && qNpc.get(x.id); return n && (n.mp || '') === curMap ? [n.pos] : []; }
+  if (t.dataset.c) { const c = D.chains.find(c => c.n == t.dataset.c), st = c && c.steps.find(s => s.k == t.dataset.k); return st ? (st.pins || []).filter(p => p[2] !== 'npc').map(p => [p[0], p[1]]).concat(st.pts.length && !(st.pins || []).length ? st.pts : []) : []; }
+  if (t.dataset.mob && mobs.has(t.dataset.mob)) return mobs.get(t.dataset.mob).pts.slice(0, 40);
+  return [];
+}
+$('#list').addEventListener('mouseover', e => {
+  if (!matchMedia('(hover:hover)').matches) return;
+  const t = e.target.closest('[data-npc],li[data-q],li.step,[data-mob]'); hoverLayer.clearLayers(); if (!t) return;
+  for (const p of hoverPts(t)) L.marker(toLL(p), {icon: icon('hring', ''), interactive: false, keyboard: false, zIndexOffset: 1500}).addTo(hoverLayer);
+});
+$('#list').addEventListener('mouseleave', () => hoverLayer.clearLayers());
+function hlRows(key, on) { document.querySelectorAll(`#list [data-npc="${key}"]`).forEach(b => b.classList.toggle('hl', on)); document.querySelectorAll(`#list li[data-q]`).forEach(li => { const x = questById.get(+li.dataset.q), n = x && qNpc.get(x.id); if (n && n.key === key) li.classList.toggle('hl', on); }); }
 // --- зв'язки «крок титулу ↔ НПС / моб / квест», щоб усе вело одне до одного
 const stepsOfNpc = new Map(), stepsOfMob = new Map(), stepsOfQuest = new Map();
 function buildLinks() {
@@ -482,6 +501,13 @@ function goBack() {
   if (v.t === 'list') { $('#find').value = v.q; return listView(v.q, true); }
   return select(v.kind, v.id, true, true);
 }
+const HELLO_KEY = 'pw-hello';
+const helloHtml = () => {
+  let seen = false; try { seen = localStorage.getItem(HELLO_KEY) === '1'; } catch (e) {}
+  if (seen || store.list.length) return '';
+  return `<div class="hello"><b>Вітаємо!</b> Оберіть регіон нижче або скористайтеся пошуком. Створіть <b>персонажа</b>, і ви побачите лише його квести, зможете відмічати виконані й відкриєте <b>гайд квестів</b> 📋.` +
+    `<div class="cact"><button class="pri" data-hello="char">Створити персонажа</button><button data-hello="close">Зрозуміло</button></div></div>`;
+};
 function listView(q = '', fromBack = false) {
   if (!fromBack) curView = {t: 'list', q};
   if (curMap && !q.trim()) return select('map', curMap, false);
@@ -527,7 +553,7 @@ function listView(q = '', fromBack = false) {
     found += sec('Титули', ts.slice(0, 40).map(({c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b>${esc(st.game || st.guide || 'Проміжний квест')}</b><small>ланц. ${c.n} ${esc(c.name)} · крок ${st.k}</small></button>`), ts.length);
   }
   found = found.replace(/class="reg"/g, 'class="reg sr"');
-  $('#list').innerHTML = found + all.map(row).join('') +
+  $('#list').innerHTML = (q ? '' : helloHtml()) + found + all.map(row).join('') +
     (mapRows ? `<p class="sep">Інші локації</p>${mapRows}` : '') +
     (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
     '<p class="empty">Нічого не знайдено</p>';
@@ -840,6 +866,7 @@ function drawMarks(qs, cs) {
       const hot = sel && sel.kind === 'n' && sel.id === n.key;
       L.marker(toLL(n.pos), {icon: icon('mk g' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : '') + (n.gray ? ' gr' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
         .bindTooltip(() => npcTip(n, xs), {direction: 'bottom', offset: [0, 8]})
+        .on('mouseover', () => hlRows(n.key, true)).on('mouseout', () => hlRows(n.key, false))
         .on('click', () => select('n', n.key, true));
     }
     // НПС, у яких лише здають квести (зелені): окремі позначки, щоб було видно, куди йти по нагороду
@@ -1116,6 +1143,11 @@ $('#list').addEventListener('click', e => {
   }
   const t = e.target.closest('button,li.step,.qs>li');
   if (!t) return;
+  if (t.dataset.hello) {
+    try { localStorage.setItem(HELLO_KEY, '1'); } catch (er) {}
+    if (t.dataset.hello === 'char') { $('#charbtn').click(); setTimeout(() => $('[data-ca="new"]')?.click(), 0); }
+    return listView($('#find').value);
+  }
   if (t.dataset.qf) {
     if (t.dataset.qf === 'reset') QF = {from: '', to: '', todo: false, mine: false}; else QF[t.dataset.qf] = !QF[t.dataset.qf];
     try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {}
@@ -1340,6 +1372,30 @@ function updateChar() {
   if (D && c) { const st = stats(c); $('#charstat').textContent = `✓${st.q} · 🏆${st.t}`; } else $('#charstat').textContent = '';
   renderChars();
 }
+function exportChars() {
+  const blob = new Blob([JSON.stringify({app: 'pw-quests', v: 1, saved: new Date().toISOString(), store}, null, 1)], {type: 'application/json'});
+  const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: 'pw-персонажі.json'});
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('Файл збережено');
+}
+document.body.insertAdjacentHTML('beforeend', '<input type="file" id="impfile" accept="application/json,.json" hidden>');
+$('#impfile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()), list = (j.store || j).list;
+    if (!Array.isArray(list)) throw 0;
+    let add = 0, upd = 0;
+    for (const c of list) {
+      if (!c || typeof c.name !== 'string' || typeof c.cls !== 'number') continue;
+      const clean = {id: String(c.id || 'c' + Math.random().toString(36).slice(2, 8)), name: c.name.slice(0, 24), cls: c.cls, sex: c.sex === 2 ? 2 : 1, lvl: Math.max(1, Math.min(105, +c.lvl || 105)), q: c.q && typeof c.q === 'object' ? c.q : {}, t: c.t && typeof c.t === 'object' ? c.t : {}};
+      const i = store.list.findIndex(x => x.id === clean.id);
+      if (i >= 0) { store.list[i] = clean; upd++; } else { store.list.push(clean); add++; }
+    }
+    if (!store.cur && store.list.length) store.cur = store.list[0].id;
+    saveStore(); charForm = null; refresh(); renderChars();
+    toast(`Імпортовано: додано ${add}, оновлено ${upd}`);
+  } catch (er) { toast('Не вдалося прочитати файл персонажів'); }
+};
 function renderChars() {
   const box = $('#chars');
   if (charForm) {
@@ -1359,12 +1415,15 @@ function renderChars() {
   }).join('') : '<p class="note">Створіть персонажа — тоді квести, недоступні його класу й статі, сховаються, а виконані можна буде відмічати.</p>') +
     `<div class="cact"><button class="pri" data-ca="new">＋ Новий персонаж</button></div>` +
     (store.cur ? '<div class="cact"><button data-ca="none">Без персонажа</button></div>' : '') +
-    '<p class="note">Прогрес зберігається лише в цьому браузері.</p>';
+    '<div class="cact"><button data-ca="export" title="Зберегти персонажів і прогрес у файл"' + (store.list.length ? '' : ' disabled') + '>⬇ У файл</button><button data-ca="import" title="Додати персонажів із файлу">⬆ З файлу</button></div>' +
+    '<p class="note">Прогрес зберігається лише в цьому браузері. Збережіть його у файл, щоб не втратити після очищення браузера чи перенести на інший пристрій.</p>';
 }
 $('#chars').addEventListener('click', e => {
   const b = e.target.closest('button[data-ca]');
   if (!b) return;
   const a = b.dataset.ca, id = b.dataset.id;
+  if (a === 'export') { exportChars(); return; }
+  if (a === 'import') { $('#impfile').click(); return; }
   if (a === 'new') charForm = 'new';
   else if (a === 'edit') charForm = id;
   else if (a === 'cancel') charForm = null;
