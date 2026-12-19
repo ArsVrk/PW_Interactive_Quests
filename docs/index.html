@@ -35,6 +35,14 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .ic{font-style:normal;display:inline-block;width:1.5em;text-align:center;margin-right:2px}
 .skel{padding:6px 4px}.skel i{display:block;height:34px;margin:10px 0;border-radius:var(--r1);background:linear-gradient(90deg,var(--chip) 25%,var(--line) 50%,var(--chip) 75%);background-size:200% 100%;animation:shim 1.2s linear infinite}@keyframes shim{to{background-position:-200% 0}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.prog{background:var(--chip);border:1px solid var(--line);border-radius:var(--r2);padding:8px 12px 18px;margin:4px 0 10px}
+.prog .pt b{font:700 24px Philosopher,Georgia,serif}.prog .pt small{color:var(--mute);font-size:13px}
+.pbar{position:relative;height:12px;border-radius:999px;background:var(--line);margin:8px 0 14px}
+.pfill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#c98a1b,#f2c14e)}
+.pbar .mt{position:absolute;top:-3px;width:2px;height:18px;background:var(--mute);opacity:.6}.pbar .mt.ok{background:#fff;opacity:.9}
+.pbar .mt span{position:absolute;top:19px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--mute);white-space:nowrap}
+.prog .pn{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.35}.prog .pn b{color:var(--ink)}
+.prog.compact{padding-bottom:20px}
 .hello{background:var(--chip);border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:4px 0 10px;font-size:15px}.hello .cact{margin-top:8px}
 .qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
 .qf input{width:62px;font:15px "PT Sans",sans-serif;padding:6px 8px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -451,15 +459,21 @@ let store = {list: [], cur: null};
 try { const j = JSON.parse(localStorage.getItem('pw-chars') || 'null'); if (j && Array.isArray(j.list)) store = j; } catch (e) {}
 const saveStore = () => { try { localStorage.setItem('pw-chars', JSON.stringify(store)); } catch (e) {} };
 const curChar = () => store.list.find(c => c.id === store.cur) || null;
-let me = {cls: '', sex: 0};
-const setMe = () => { const c = curChar(); me = c ? {cls: String(c.cls), sex: c.sex} : {cls: '', sex: 0}; };
+let me = {cls: '', sex: 0, cult: undefined};
+const setMe = () => { const c = curChar(); me = c ? {cls: String(c.cls), sex: c.sex, cult: c.cult} : {cls: '', sex: 0, cult: undefined}; };
 setMe();
 const isDone = x => !!curChar()?.q[x.id];
 const isTitleDone = (c, s) => !!curChar()?.t[c + '.' + s];
 // усі квести видно; відмітити можна лише ті, що підходять персонажу за класом, статтю й расою (canMark)
 const okForMe = (x, m) => (m.cls === '' || !x.cl.length || x.cl.includes(+m.cls)) && (!m.sex || !x.sx || x.sx === +m.sex);
 const raceOk = (x, m) => m.cls === '' || !x.rc.length || x.rc.some(r => RACE_CLS[r].includes(+m.cls));
-const canMark = (x, m) => okForMe(x, m) && raceOk(x, m);
+// Рай і Пекло взаємовиключні: квести локації Раю (a21) — лише «просвітленим», Пекла (a22) — лише з культивацією Пекла. Невідома культивація (undefined) не блокує.
+const cultOk = (x, m) => m.cult === undefined || (x.mp !== 'a21' || m.cult === 'heaven') && (x.mp !== 'a22' || m.cult === 'hell');
+const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
+// номери статусу з гри (поле «Статус» у вікні «Персонаж»); відомі значення: 4, 20, 21, 30
+const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21: 'Просвітлений', 30: 'Демон'};
+const cultTxt = c => c.cult ? CULT[c.cult] + (c.cultv ? ' · ' + (CULT_NAMES[c.cultv] || 'статус ' + c.cultv) : '') : '';
+const canMark = (x, m) => okForMe(x, m) && raceOk(x, m) && cultOk(x, m);
 const okFor = () => true;   // показуємо всі квести; чужі персонажу лише блокуються (canMark)
 const questsSel = () => questsAll().filter(x => (showItem || !x.src) && okFor(x));
 function chainsSel() {
@@ -629,7 +643,7 @@ function listView(q = '', fromBack = false) {
   }
   found = found.replace(/class="reg"/g, 'class="reg sr"');
   $('#list').removeAttribute('aria-busy');
-  $('#list').innerHTML = (q ? '' : helloHtml()) + found + all.map(row).join('') +
+  $('#list').innerHTML = (q ? '' : helloHtml() + (curChar() && D ? progressHtml(curChar(), true) : '')) + found + all.map(row).join('') +
     (mapRows ? `<p class="sep">Інші локації</p>${mapRows}` : '') +
     (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
     '<p class="empty">Нічого не знайдено</p>';
@@ -727,7 +741,7 @@ function qItem(x) {
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
   const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
   const ck = !!curChar(), lockR = ck && !canMark(x, me);
-  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ' disabled title="Квест іншої раси, класу чи статі: у лічильник не йде"' : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl">${x.l}</span><div><div class="qn">${esc(x.n)}</div>` +
+  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ' disabled title="Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде"' : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl">${x.l}</span><div><div class="qn">${esc(x.n)}</div>` +
     `<div class="qm">${pinBtn(x)}${esc(x.c)} · ${who}${x.gp && !x.src ? ' ' + btnXY(x.gp) : ''}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
     (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
@@ -1180,7 +1194,7 @@ function guideView() {
     tips.get(b).push(`<p>🎯 <button class="qlink" data-mob="${esc(k)}">${esc(mob ? mob.name + (mob.level ? ' ' + mob.level : '') : k)}</button> — ${txt}</p>`);
   }
   const keys = [...bands.keys()].sort((a, b) => a - b);
-  const out = [`<div class="tabs"><button data-g="avail" class="${avail ? 'on' : ''}">Доступні</button><button data-g="done" class="${avail ? '' : 'on'}">Виконані (${stats.done})</button></div>`,
+  const out = [progressHtml(m.c), `<div class="tabs"><button data-g="avail" class="${avail ? 'on' : ''}">Доступні</button><button data-g="done" class="${avail ? '' : 'on'}">Виконані (${stats.done})</button></div>`,
     `<p class="g-stats">${esc(m.c.name)} · ${m.lvl} рівень · можна брати: <b>${stats.ok}</b> · заблоковано: ${stats.lock} · вищі рівні: ${stats.high} · виконано: ${stats.done}</p>`];
   const fl = m.funcs.filter(fshow);
   if (fl.length) {
@@ -1503,6 +1517,24 @@ function stats(c) {
   for (const k in c.t) if (TK.has(k)) t++;
   return {q, t};
 }
+// --- прогрес до нагород за «Виконані завдання»: віхи кожні 100 від 500 до 1800 (рекорд у грі — 1910)
+const MILES = Array.from({length: 14}, (_, i) => 500 + i * 100), MAXQ = 1800, RECORD = 1910;
+function progress(c) {
+  const done = stats(c).q;
+  const titleQ = Object.keys(c.q).filter(id => QK.has(+id) && isTitleQ(QK.get(+id))).length;     // квести, що видають титули (гра рахує їх як звичайні)
+  let open = 0, locked = 0;
+  for (const x of QK.values()) if (!c.q[x.id] && !isTitleQ(x) && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult})) { if (x.l <= (c.lvl || 105)) open++; else locked++; }
+  const next = MILES.find(v => v > done);
+  return {done, titleQ, open, locked, next, potential: done + open + locked};
+}
+function progressHtml(c, compact) {
+  const p = progress(c), pct = v => Math.min(100, v / MAXQ * 100).toFixed(2);
+  const ticks = MILES.map(v => `<i class="mt${p.done >= v ? ' ok' : ''}" style="left:${pct(v)}%" title="${v}"><span>${v % 200 === 0 || v === 500 ? v : ''}</span></i>`).join('');
+  const nextTxt = p.next ? `наступна нагорода за <b>${p.next}</b>: ще <b>${p.next - p.done}</b>` : `усі нагороди до ${MAXQ} отримано${p.done > MAXQ ? `, рекорд у грі — ${RECORD}` : ''}`;
+  return `<div class="prog${compact ? ' compact' : ''}"><div class="pt"><b>${p.done}</b> <small>виконаних завдань · ${nextTxt}</small></div>` +
+    `<div class="pbar"><div class="pfill" style="width:${pct(p.done)}%"></div>${ticks}</div>` +
+    (compact ? '' : `<div class="pn">З них за титули: <b>${p.titleQ}</b> · звичайних квестів ще можна закрити: <b>${p.open}</b> (зараз за рівнем), <b>${p.locked}</b> (вищі рівні) · разом у лічильнику може бути ≈ <b>${p.potential}</b>${p.potential < MAXQ ? ' — до 1800 на сайті не вистачає ' + (MAXQ - p.potential) + ' (щоденні, події та ін.)' : ''}</div>`) + `</div>`;
+}
 function updateChar() {
   const c = curChar();
   $('#charname').textContent = c ? c.name : 'Без персонажа';
@@ -1524,9 +1556,9 @@ $('#impfile').onchange = async e => {
     let add = 0, upd = 0;
     for (const c of list) {
       if (!c || typeof c.name !== 'string' || typeof c.cls !== 'number') continue;
-      const clean = {id: String(c.id || 'c' + Math.random().toString(36).slice(2, 8)), name: c.name.slice(0, 24), cls: c.cls, sex: c.sex === 2 ? 2 : 1, lvl: Math.max(1, Math.min(105, +c.lvl || 105)), q: c.q && typeof c.q === 'object' ? c.q : {}, t: c.t && typeof c.t === 'object' ? c.t : {}};
+      const clean = {id: String(c.id || 'c' + Math.random().toString(36).slice(2, 8)), name: c.name.slice(0, 24), cls: c.cls, sex: c.sex === 2 ? 2 : 1, lvl: Math.max(1, Math.min(105, +c.lvl || 105)), cult: ['heaven', 'hell'].includes(c.cult) ? c.cult : undefined, cultv: Number.isFinite(+c.cultv) && c.cultv !== null ? +c.cultv : undefined, q: c.q && typeof c.q === 'object' ? c.q : {}, t: c.t && typeof c.t === 'object' ? c.t : {}};
       const i = store.list.findIndex(x => x.id === clean.id);
-      if (i >= 0) { store.list[i] = clean; upd++; } else { store.list.push(clean); add++; }
+      if (i >= 0) { if (clean.cult === undefined) clean.cult = store.list[i].cult; if (clean.cultv === undefined) clean.cultv = store.list[i].cultv; store.list[i] = clean; upd++; } else { store.list.push(clean); add++; }
     }
     if (!store.cur && store.list.length) store.cur = store.list[0].id;
     saveStore(); charForm = null; refresh(); renderChars();
@@ -1541,13 +1573,14 @@ function renderChars() {
       `<label for="cfName">Ім’я</label><input id="cfName" maxlength="24" value="${esc(c ? c.name : '')}" placeholder="Наприклад, Мій воїн">` +
       `<label for="cfLvl">Рівень</label><input id="cfLvl" type="number" min="1" max="105" value="${c && c.lvl ? c.lvl : 105}">` +
       `<label for="cfCls">Клас</label><select id="cfCls">${CLS.map((n, i) => `<option value="${i}"${c && c.cls === i ? ' selected' : ''}>${n}</option>`).join('')}</select>` +
+      `<label for="cfCult">Культивація</label><select id="cfCult"><option value="">Немає / не вибрано</option><option value="heaven"${c && c.cult === 'heaven' ? ' selected' : ''}>Рай (просвітлений)</option><option value="hell"${c && c.cult === 'hell' ? ' selected' : ''}>Пекло</option></select>` +
       `<label for="cfSex">Стать</label><select id="cfSex"><option value="1"${c && c.sex === 1 ? ' selected' : ''}>Чоловіча</option><option value="2"${c && c.sex === 2 ? ' selected' : ''}>Жіноча</option></select>` +
       `<div class="cact"><button class="pri" data-ca="save">Зберегти</button><button data-ca="cancel">Скасувати</button>${c ? '<button class="del" data-ca="del" title="Видалити персонажа">🗑</button>' : ''}</div></div>`;
     return;
   }
   box.innerHTML = '<p class="cfgh">Персонажі</p>' + (store.list.length ? store.list.map(c => {
     const st = D ? stats(c) : {q: 0, t: 0};
-    return `<div class="crow${c.id === store.cur ? ' on' : ''}"><button class="csel" data-ca="pick" data-id="${c.id}"><b>${esc(c.name)}</b><small>${c.lvl || 105} рівень · ${CLS[c.cls]} · ${SEX[c.sex]} · ✓${st.q} завд. · 🏆${st.t} тит.</small></button>` +
+    return `<div class="crow${c.id === store.cur ? ' on' : ''}"><button class="csel" data-ca="pick" data-id="${c.id}"><b>${esc(c.name)}</b><small>${c.lvl || 105} рівень · ${CLS[c.cls]} · ${SEX[c.sex]}${c.cult ? ' · ' + cultTxt(c) : ''} · ✓${st.q} завд. · 🏆${st.t} тит.</small></button>` +
       `<button data-ca="edit" data-id="${c.id}" title="Змінити" aria-label="Змінити">✎</button></div>`;
   }).join('') : '<p class="note">Створіть персонажа — тоді квести, недоступні його класу й статі, сховаються, а виконані можна буде відмічати.</p>') +
     `<div class="cact"><button class="pri" data-ca="new">＋ Новий персонаж</button></div>` +
@@ -1567,7 +1600,7 @@ $('#chars').addEventListener('click', e => {
   else if (a === 'pick') { store.cur = id; saveStore(); refresh(); }
   else if (a === 'none') { store.cur = null; saveStore(); refresh(); }
   else if (a === 'save') {
-    const v = {name: $('#cfName').value.trim() || 'Персонаж', cls: +$('#cfCls').value, sex: +$('#cfSex').value, lvl: Math.min(105, Math.max(1, +$('#cfLvl').value || 105))};
+    const v = {name: $('#cfName').value.trim() || 'Персонаж', cls: +$('#cfCls').value, sex: +$('#cfSex').value, cult: $('#cfCult').value, lvl: Math.min(105, Math.max(1, +$('#cfLvl').value || 105))};
     if (charForm === 'new') { const c = {id: 'c' + Date.now().toString(36), q: {}, t: {}, ...v}; for (const [id] of window.autoFor(c.cls)) c.q[id] = 1; store.list.push(c); store.cur = c.id; }
     else { const c = store.list.find(x => x.id === charForm); Object.assign(c, v); for (const [id] of window.autoFor(c.cls)) c.q[id] = 1; }
     charForm = null; saveStore(); refresh();
