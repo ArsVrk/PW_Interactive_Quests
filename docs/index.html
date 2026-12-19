@@ -91,6 +91,9 @@ li.step:hover,li.step.on{background:var(--chip)}
 .hide-z .lb.z{display:none}
 .mk{width:24px;height:24px;border-radius:50%;border:2px solid #000;display:grid;place-items:center;font:700 12px "PT Sans",sans-serif;color:#111;box-shadow:0 0 0 2px #fff8;transform:translate(-50%,-50%)}
 .mk.s{width:12px;height:12px;box-shadow:none}
+.mk.fl{position:relative;box-shadow:0 0 0 2px #fff8}.mk.fl.st{width:24px;height:24px}.mk.fl.go{width:18px;height:18px;font-size:11px;border-width:2px}
+.mk.fl i{position:absolute;top:-11px;right:-9px;font-style:normal;font-size:12px;line-height:1;filter:drop-shadow(0 1px 1px #000)}.mk.fl.go i{top:-10px;right:-8px;font-size:11px}
+.mk.fl b{font:700 12px "PT Sans",sans-serif}.mk.fl.go b{font-size:10.5px}
 .mk.g{width:14px;height:14px;border-width:2px;background:#ff7a00;box-shadow:0 0 0 1px #fff8;cursor:pointer}
 .mk.g.hot{box-shadow:0 0 0 4px #fff}
 .mk.g.tr{background:#ff3fa4}
@@ -128,6 +131,11 @@ li.g-q.st-lock .qn::after{content:" 🔒";font-weight:400}li.g-q.st-high .qn{col
 .g-chain>summary small{color:var(--mute);font-weight:400;margin-left:6px}
 .g-mob{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:0 7px;background:#ff8a7a;color:#2a0000;margin-left:4px}
 .qt ul.tr{list-style:none;margin:2px 0 2px 0;padding-left:16px;border-left:2px solid var(--line)}.qt>ul.tr{padding-left:0;border:0}
+.sls{margin-top:4px}.sl{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px;font-size:14px;margin:2px 0}.sl i{font-style:normal}
+.sl.start{color:var(--mute)}.sl.end{margin-top:4px;padding:4px 8px;background:var(--chip);border-radius:8px}.sl.info{color:var(--mute)}
+.aft{font-size:13px;color:var(--mute);margin:2px 0}li.step .bn{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;background:var(--chip);font-size:12px;font-weight:600;color:var(--acc)}
+li.par{list-style:none;border-left:3px solid var(--acc);margin:4px 0 4px 2px;padding-left:8px}li.par>ol{padding:0;margin:0;list-style:none}.pl{font-size:12px;color:var(--mute);margin:2px 0}
+.chain h3 small{font-size:13px;font-weight:400;color:var(--mute)}
 .qt li{margin:3px 0;font-size:14px}
 #toast{position:fixed;z-index:4000;left:50%;bottom:28px;transform:translate(-50%,20px);background:#000d;color:#fff;padding:8px 14px;border-radius:10px;font:15px "PT Sans",sans-serif;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}#toast.on{opacity:1;transform:translate(-50%,0)}.qt-end{margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--chip);font-size:14px}.tn{font-style:normal;font-weight:700;color:var(--acc);margin-right:6px;display:inline-block;min-width:18px}
 .g-tr{margin:3px 0}.g-tr>summary{cursor:pointer;color:var(--acc);font-size:13px}
@@ -554,21 +562,57 @@ function todoHtml(t, st) {
   let h = esc(t);
   const link = (g, attr, val) => { const e = esc(g); h = h.replace(e, `<button class="qlink" data-${attr}="${esc(String(val))}">${e}</button>`); };
   if (st) { for (const [g, id] of Object.entries(st.nk || {})) link(g, 'npc', id); for (const [g, key] of Object.entries(st.mk || {})) link(g, 'mob', key); }
-  return h.replace(COORD, (m, a, X, Y, h) => `${a}<button class="cd" data-x="${X * 10 - 4000}" data-z="${Y * 10 - 5500}">${X} ${Y}</button> (${h})`);
+  return h.replace(COORD, (m, a, X, Y, h) => `<button class="cd" data-x="${X * 10 - 4000}" data-z="${Y * 10 - 5500}" title="Клік — скопіювати й показати на мапі">${X} ${Y}</button>`);
+}
+// рядок «що зробити» кроку: значок за типом, початок угорі, здача внизу
+const STEP_KIND = [[/^Виклик/, 'start', '📍'], [/^Поговорити з NPC/, 'goal', '💬'], [/^(Вбити|Знищити|Здобути|Варіант)/, 'goal', '🎯'],
+  [/^(Дістатися точки|Зайти в данж)/, 'goal', '🚩'], [/^Телепортує/, 'goal', '🌀'], [/^Здати квест/, 'end', '✔'], [/^Видається/, 'info', '🎁']];
+function stepLines(s) {
+  const L = {start: [], goal: [], info: [], end: []};
+  for (const t of s.todo || []) {
+    const k = STEP_KIND.find(([rx]) => rx.test(t)) || [0, 'info', 'ℹ️'];
+    let txt = t.replace(/^Виклик:\s*/, '').replace(/^Поговорити з NPC:\s*/, '').replace(/^Здати квест[^:]*:\s*/, '');
+    L[k[1]].push(`<div class="sl ${k[1]}"><i>${k[2]}</i><span>${todoHtml(txt, s)}</span></div>`);
+  }
+  return L.start.join('') + L.goal.join('') + L.info.join('') + L.end.join('');
+}
+// порядок показу: за глибиною графа; кроки з однаковими попередниками й без залежності між собою — «паралельні»
+function stepOrder(c) {
+  const depth = {}, d = k => depth[k] ?? (depth[k] = Math.max(-1, ...c.steps[k - 1].after.map(d)) + 1);
+  c.steps.forEach(s => d(s.k));
+  return [...c.steps].sort((a, b) => depth[a.k] - depth[b.k] || a.k - b.k).map(s => ({s, depth: depth[s.k]}));
+}
+function stepHtml(c, s, zs, par) {
+  const done = isTitleDone(c.n, s.k), names = k => c.steps[k - 1].game || c.steps[k - 1].guide || ('етап ' + k);
+  const ttl = s.game || s.guide || (s.quests && s.quests[0]) || 'Проміжний квест';
+  const after = s.after.length && !(s.after.length === 1 && s.after[0] === s.k - 1 && !par)
+    ? `<div class="aft">після: ${s.after.map(k => `<button class="qlink" data-stepgo="${c.n}.${k}">${s.has_title === false ? '' : ''}${k}. ${esc(names(k))}</button>`).join(', ')}</div>` : '';
+  return `<li class="step${s.zs.some(z => zs.has(z)) ? '' : ' away'}${curChar() ? ' ck' : ''}${done ? ' done' : ''}" data-c="${c.n}" data-k="${s.k}">` +
+    (curChar() ? (s.has_title ? `<input type="checkbox" class="sdone" aria-label="Титул отримано"${done ? ' checked' : ''}>` : '<span></span>') : '') +
+    `<span class="num" style="background:${col(c.n)}">${s.k}</span><div>` +
+    `<div class="tt">${esc(ttl)}${s.has_title ? '' : ' <span class="g">(проміжний етап)</span>'}${s.bonus ? ` <span class="bn">${esc(s.bonus)}</span>` : ''}</div>` +
+    (s.game && s.guide && s.guide !== s.game ? `<div class="g">у гайді: ${esc(s.guide)}</div>` : '') +
+    after + stepQHtml(s) +
+    ((s.mobs || []).length && !Object.keys(s.mk || {}).length ? `<div class="q">Моби: ${s.mobs.map(([n, l]) => `<button class="qlink" data-mob="${esc(n + '|' + (l || 0))}">${esc(n)}${l ? ' ' + l : ''}</button>`).join(', ')}</div>` : '') +
+    `<div class="sls">${stepLines(s)}</div></div></li>`;
 }
 function titlesTab(cs) {
   if (!cs.length) return '<p class="empty">Кроків ланцюжків титулів із гайду тут немає.</p>';
   const zs = new Set(zonesOfSel());
-  return cs.map(c => `<section class="chain"><h3><span class="dot" style="background:${col(c.n)}"></span>Ланцюжок ${c.n}: ${esc(c.name)}</h3>` +
-    (c.note.length ? `<p class="note">${c.note.map(esc).join(' ')}</p>` : '') +
-    c.complex.map(x => `<p class="comp">Збірний титул: <b>${esc(x.name)}</b>${x.bonus ? ' · ' + esc(x.bonus) : ''}</p>`).join('') +
-    `<ol>${c.steps.map(s => `<li class="step${s.zs.some(z => zs.has(z)) ? '' : ' away'}${curChar() ? ' ck' : ''}${isTitleDone(c.n, s.k) ? ' done' : ''}" data-c="${c.n}" data-k="${s.k}">${curChar() ? (s.has_title ? `<input type="checkbox" class="sdone" aria-label="Титул отримано"${isTitleDone(c.n, s.k) ? ' checked' : ''}>` : '<span></span>') : ''}<span class="num" style="background:${col(c.n)}">${s.k}</span><div>` +
-      `<div class="tt">${esc(s.game || s.guide || (s.has_title ? 'Титул' : 'Проміжний квест'))}` +
-      (s.game && s.guide && s.guide !== s.game ? ` <span class="g">(у гайді: ${esc(s.guide)})</span>` : '') + '</div>' +
-      (s.bonus ? `<div class="bn">${esc(s.bonus)}</div>` : '') +
-      stepQHtml(s) +
-      ((s.mobs || []).length ? `<div class="q">Моби: ${s.mobs.map(([n, l]) => `<button class="qlink" data-mob="${esc(n + '|' + (l || 0))}">${esc(n)}${l ? ' ' + l : ''}</button>`).join(', ')}</div>` : '') +
-      `<ul class="todo">${s.todo.map(t => `<li>${todoHtml(t, s)}</li>`).join('')}</ul></div></li>`).join('')}</ol></section>`).join('');
+  return cs.map(c => {
+    const have = c.steps.filter(s => s.has_title), got = have.filter(s => isTitleDone(c.n, s.k)).length;
+    const ord = stepOrder(c); let html = '';
+    for (let i = 0; i < ord.length;) {   // паралельна група: однакові «після», глибина, ≥2 кроки
+      let j = i + 1; while (j < ord.length && ord[j].depth === ord[i].depth && ord[j].s.after.join() === ord[i].s.after.join()) j++;
+      const grp = ord.slice(i, j);
+      html += grp.length > 1 ? `<li class="par"><div class="pl">можна в будь-якому порядку</div><ol>${grp.map(x => stepHtml(c, x.s, zs, true)).join('')}</ol></li>` : stepHtml(c, grp[0].s, zs, false);
+      i = j;
+    }
+    return `<section class="chain"><h3><span class="dot" style="background:${col(c.n)}"></span>Ланцюжок ${c.n}: ${esc(c.name)}${curChar() ? ` <small>${got}/${have.length}</small>` : ''}</h3>` +
+      (c.note.length ? `<p class="note">${c.note.map(esc).join(' ')}</p>` : '') +
+      c.complex.map(x => `<p class="comp">Збірний титул: <b>${esc(x.name)}</b>${x.bonus ? ' · ' + esc(x.bonus) : ''}</p>`).join('') +
+      `<ol>${html}</ol></section>`;
+  }).join('');
 }
 
 // квести кроку титулу: автоматичні квести самого титулу не показуємо — це окремий функціонал
@@ -682,11 +726,22 @@ function drawMarks(qs, cs) {
         .on('click', () => select('n', n.key, true));
     }
   } else {
-    for (const c of cs) for (const s of c.steps) s.pts.forEach((p, i) => {
-      L.marker(toLL(p), {icon: icon(i ? 'mk s' : 'mk', i ? '' : s.k, col(c.n)), zIndexOffset: i ? 0 : 500}).addTo(marks)
-        .bindTooltip(`Ланц. ${c.n}, крок ${s.k}: ${esc(s.game || s.guide || 'проміжний квест')}`, {direction: 'top'})
-        .on('click', () => { const li = document.querySelector(`.step[data-c="${c.n}"][data-k="${s.k}"]`); if (li) { markStep(li); li.scrollIntoView({block: 'center', behavior: 'smooth'}); } });
-    });
+    const KIND = {go: ['куди долетіти', '🚩'], tp: ['телепорт у цю точку', '🌀'], start: ['де брати виклик', '📍'], npc: ['NPC', '']};
+    for (const c of cs) for (const s of c.steps) {
+      const go = () => { const li = document.querySelector(`.step[data-c="${c.n}"][data-k="${s.k}"]`); if (li) { markStep(li); li.scrollIntoView({block: 'center', behavior: 'smooth'}); } };
+      const name = esc(s.game || s.guide || 'проміжний квест'), seen = new Set();
+      (s.pins || s.pts.map(p => [p[0], p[1], 'start'])).forEach(([x, z, kind], i) => {
+        const p = [x, z], ll = toLL(p); seen.add(x + ',' + z);
+        if (kind === 'go' || kind === 'tp' || kind === 'start') {     // «прилетіти сюди»: прапорець у кольорі ланцюга + пунктирне коло зони
+          L.circleMarker(ll, {radius: kind === 'start' ? 16 : 12, color: col(c.n), weight: 2, dashArray: '4 3', fillColor: col(c.n), fillOpacity: .15, interactive: false}).addTo(marks);
+          L.marker(ll, {icon: icon('mk fl ' + (kind === 'start' ? 'st' : 'go'), `<i>${KIND[kind][1]}</i><b>${s.k}</b>`, col(c.n)), zIndexOffset: kind === 'start' ? 800 : 700}).addTo(marks)
+            .bindTooltip(`Ланц. ${c.n}, крок ${s.k}: ${name} — ${KIND[kind][0]}`, {direction: 'top', offset: [0, -10]}).on('click', go);
+        } else {
+          L.marker(ll, {icon: icon(i ? 'mk s' : 'mk', i ? '' : s.k, col(c.n)), zIndexOffset: i ? 0 : 500}).addTo(marks)
+            .bindTooltip(`Ланц. ${c.n}, крок ${s.k}: ${name}`, {direction: 'top'}).on('click', go);
+        }
+      });
+    }
   }
   refreshNpcDots(drawn);
 }
@@ -938,6 +993,7 @@ $('#list').addEventListener('click', e => {
   if (t.dataset.npc) { e.stopPropagation(); return select('n', t.dataset.npc, true); }
   if (t.dataset.mob) { e.stopPropagation(); return select('m', t.dataset.mob, true); }
   if (t.dataset.title) { e.stopPropagation(); return gotoTitle(t.dataset.title); }
+  if (t.dataset.stepgo) { e.stopPropagation(); const [n, k] = t.dataset.stepgo.split('.'); const li = document.querySelector(`.step[data-c="${n}"][data-k="${k}"]`); if (li) { markStep(li); li.scrollIntoView({block: 'center', behavior: 'smooth'}); return; } return gotoTitle(t.dataset.stepgo); }
   if (t.dataset.goto) { e.stopPropagation(); return gotoQuest(+t.dataset.goto); }
   if (t.classList.contains('reg')) return t.dataset.r === 'out' ? select('out', 0, false) : select('r', +t.dataset.r, true);
   if (t.dataset.zone) return select('z', +t.dataset.zone, true);
