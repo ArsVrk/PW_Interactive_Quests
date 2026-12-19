@@ -35,6 +35,9 @@ h3{font:700 17px/1.25 Philosopher,Georgia,serif;margin:0;display:flex;gap:8px;al
 .reg{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:8px 10px;border-radius:8px;cursor:pointer;min-height:44px}
 .reg:hover{background:var(--chip)}
 .reg b{flex:1}
+.reg.sr{flex-direction:column;align-items:flex-start;gap:2px;min-height:0}.reg.sr small{white-space:normal;line-height:1.3}
+#back{position:sticky;top:-8px;z-index:3;display:block;width:100%;background:var(--panel);margin:0;padding:8px 0 4px}
+.tabs{top:26px!important}
 .reg small{color:var(--mute);white-space:nowrap}
 .chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .chip{font-size:13px;font-weight:700;color:#111;border-radius:999px;padding:1px 8px}
@@ -410,7 +413,21 @@ function chainsSel() {
   return D.chains.filter(c => c.steps.some(s => s.zs.some(z => zs.has(z))));
 }
 
-function listView(q = '') {
+// «назад» повертає туди, звідки прийшли: у пошук (із запитом), у список регіонів, до попередньої сутності чи в гайд
+const navStack = []; let curView = {t: 'list', q: ''};
+const viewName = v => v.t === 'list' ? (v.q.trim() ? `Пошук «${esc(v.q.trim())}»` : 'Усі регіони') : v.t === 'guide' ? 'Гайд квестів'
+  : v.kind === 'r' ? esc(regById[v.id].properties.name) : v.kind === 'z' ? esc(String(v.id).includes(':') ? v.id : zoneById[v.id].properties.n)
+  : v.kind === 'n' ? esc(npcs.get(v.id).name) : v.kind === 'm' ? esc(mobs.get(v.id).name) : v.kind === 'map' ? esc(D.maps[v.id].name) : v.kind === 'out' ? 'Поза світом' : 'Назад';
+function pushView(next) { const same = curView && next.t === curView.t && (next.t === 'sel' ? next.kind === curView.kind && next.id === curView.id : next.t === 'list' ? false : true); if (!same && curView) { navStack.push(curView); if (navStack.length > 60) navStack.shift(); } }
+function goBack() {
+  const v = navStack.pop() || {t: 'list', q: ''};
+  curView = v;
+  if (v.t === 'guide') return guideView();
+  if (v.t === 'list') { $('#find').value = v.q; return listView(v.q, true); }
+  return select(v.kind, v.id, true, true);
+}
+function listView(q = '', fromBack = false) {
+  if (!fromBack) curView = {t: 'list', q};
   if (curMap && !q.trim()) return select('map', curMap, false);
   sel = null; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots(); $('#guidebtn').classList.remove('on');
   q = q.trim().toLowerCase();
@@ -453,6 +470,7 @@ function listView(q = '') {
     ts.sort((x, y) => y.byName - x.byName || x.c.n - y.c.n || x.st.k - y.st.k);
     found += sec('Титули', ts.slice(0, 40).map(({c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b>${esc(st.game || st.guide || 'Проміжний квест')}</b><small>ланц. ${c.n} ${esc(c.name)} · крок ${st.k}</small></button>`), ts.length);
   }
+  found = found.replace(/class="reg"/g, 'class="reg sr"');
   $('#list').innerHTML = found + all.map(row).join('') +
     (mapRows ? `<p class="sep">Інші локації</p>${mapRows}` : '') +
     (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
@@ -655,7 +673,8 @@ function turnHtml() {   // у картці НПС: квести, які тут �
   const t = npcs.get(sel.id).turn.filter(x => okFor(x) && (showItem || !x.src));
   return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
 }
-function select(kind, id, focus) {
+function select(kind, id, focus, fromBack = false) {
+  if (!fromBack) { pushView({t: 'sel', kind, id}); curView = {t: 'sel', kind, id}; }
   // потрібна карта: НПС / моб / локація — своя, зони, регіони й «поза світом» — світова
   const need = kind === 'n' ? (npcs.get(id).mp || '') : kind === 'm' ? (mobs.get(id).mp || '') : kind === 'map' ? id : kind === 'z' && String(id).includes(':') ? String(id).split(':')[0] : kind === 'r' || kind === 'z' || kind === 'out' ? '' : curMap;
   if (need !== curMap) setMap(need);
@@ -682,7 +701,7 @@ function select(kind, id, focus) {
     const p = zoneById[id].properties, r = regById[p.r];
     head = `<h2>${esc(p.n)}</h2>`;
   }
-  const backTxt = kind === 'map' ? '← Світ' : kind === 'z' && String(id).includes(':') ? '← ' + esc(D.maps[String(id).split(':')[0]].name) : kind === 'n' && npcs.get(id).mp ? '← ' + esc(D.maps[npcs.get(id).mp].name) : kind === 'n' && regById[npcs.get(id).r] ? '← ' + esc(regById[npcs.get(id).r].properties.name) : '← Усі регіони';
+  const backTxt = '← ' + viewName(navStack.length ? navStack[navStack.length - 1] : {t: 'list', q: ''});
   $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
     `<div class="tabs"><button data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${qs.length})</button>` +
     `<button data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.reduce((n, c) => n + c.steps.filter(st => st.has_title).length, 0)})</button></div>` +
@@ -925,6 +944,7 @@ function gTree(m, x, show) {
   return `<li><details class="g-chain"${open ? ' open' : ''}><summary>⛓ Ланцюг «${esc(x.n)}» <small>${all.length} ${all.length < 5 ? 'квести' : 'квестів'} · рівні ${Math.min(...lv)}${Math.max(...lv) > Math.min(...lv) ? '–' + Math.max(...lv) : ''} · виконано ${done}/${all.length}</small></summary><ul class="g">${rows}</ul></details></li>`;
 }
 function guideView() {
+  if (!(curView && curView.t === 'guide')) { pushView({t: 'guide'}); curView = {t: 'guide'}; }
   sel = {kind: 'guide', id: guideTab}; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
   $('#guidebtn').classList.add('on');
   const m = guideModel();
@@ -983,7 +1003,7 @@ function guideView() {
 $('#guidebtn').onclick = () => { setPanel(true); if (!store.cur) { $('#charbtn').click(); return; } if (sel && sel.kind === 'guide') return listView($('#find').value); if (curMap) setMap(''); guideView(); };
 
 // --- події панелі
-$('#find').addEventListener('input', e => listView(e.target.value));
+$('#find').addEventListener('input', e => { navStack.length = 0; listView(e.target.value); });
 const refresh = () => { setMe(); updateChar(); if (!D) return; if (sel && sel.kind === 'guide') return guideView(); if (sel) select(sel.kind, sel.id, false); else listView($('#find').value); };
 $('#list').addEventListener('change', e => { if (e.target.id === 'showItem') { showItem = e.target.checked; select(sel.kind, sel.id, false); } });
 $('#list').addEventListener('click', e => {
@@ -1007,12 +1027,7 @@ $('#list').addEventListener('click', e => {
   }
   const t = e.target.closest('button,li.step,.qs>li');
   if (!t) return;
-  if (t.id === 'back') {
-    if (sel && sel.kind === 'map') { setMap(''); return listView($('#find').value); }
-    if (sel && sel.kind === 'z' && String(sel.id).includes(':')) return select('map', String(sel.id).split(':')[0], false);
-    if (sel && sel.kind === 'n' && npcs.get(sel.id).mp) return select('map', npcs.get(sel.id).mp, false);
-    return sel && sel.kind === 'n' && regById[npcs.get(sel.id).r] ? select('r', npcs.get(sel.id).r, true) : listView($('#find').value);
-  }
+  if (t.id === 'back') return goBack();
   if (t.dataset.map) return select('map', t.dataset.map, false);
   if (t.dataset.g) { guideTab = t.dataset.g; return guideView(); }
   if (t.dataset.npc) { e.stopPropagation(); return select('n', t.dataset.npc, true); }
