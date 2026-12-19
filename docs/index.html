@@ -193,6 +193,7 @@ li.step.done .tt{text-decoration:line-through;opacity:.6}
       <label class="opt"><input type="checkbox" data-k="zoneLabels"> Назви зон</label>
       <label class="opt"><input type="checkbox" data-k="allNpc"> Усі НПС (бета)</label>
       <label class="opt"><input type="checkbox" data-k="allMobs"> Усі моби (бета)</label>
+      <label class="opt"><input type="checkbox" data-k="allMines"> Квестові шахти й трави</label>
       <p class="note">Жовті точки — усі НПС світу, наведіть курсор, щоб побачити ім’я. З’являються при наближенні.</p>
     </div>
   </div>
@@ -245,7 +246,7 @@ const regLabels = L.layerGroup(), zoneLabels = L.layerGroup(), marks = L.layerGr
 const icon = (cls, html, bg) => L.divIcon({className: '', html: `<div class="${cls}"${bg ? ` style="background:${bg}"` : ''}>${html}</div>`, iconSize: [0, 0]});
 
 // --- налаштування (зберігаються в браузері)
-const cfg = {borders: true, regLabels: false, zoneLabels: false, allNpc: false, allMobs: false};
+const cfg = {borders: true, regLabels: false, zoneLabels: false, allNpc: false, allMobs: false, allMines: false};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('pw-cfg') || '{}')); } catch (e) {}
 function applyCfg() {
   for (const [k, g] of [['regLabels', regLabels], ['zoneLabels', zoneLabels]]) cfg[k] && !curMap ? g.addTo(map) : g.remove();
@@ -272,7 +273,7 @@ function styleZone(f) {
   return {color: '#fff', weight: on ? 3.5 : inR ? w + 1 : w, opacity: on || inR ? 1 : cfg.borders ? .8 : 0, fillColor: '#fff',
     fillOpacity: on ? .16 : inR ? .12 : 0};
 }
-function restyle() { zoneLayer.setStyle(styleZone); if (instZones) instZones.setStyle(styleZone); syncNpcLayer(); syncMobLayer(); const zz = map.getZoom() + (curMap ? 1 : 0); $('#map').classList.toggle('hide-z', zz < -1.25); $('#map').classList.toggle('hide-n', zz < -1); }
+function restyle() { zoneLayer.setStyle(styleZone); if (instZones) instZones.setStyle(styleZone); syncNpcLayer(); syncMobLayer(); syncMineLayer(); const zz = map.getZoom() + (curMap ? 1 : 0); $('#map').classList.toggle('hide-z', zz < -1.25); $('#map').classList.toggle('hide-n', zz < -1); }
 // --- НПС: збираємо з квестів (видає — з id, здати — за назвою й місцем)
 const npcs = new Map(), npcByPos = new Map(), qNpc = new Map();
 function buildNpcs() {
@@ -318,6 +319,14 @@ function buildMobs() {
   // автоматичні квести-кроки титулів (без видавця) — це вкладка «Титули», у завданнях моба їх нема
   for (const x of D.quests) for (const g of x.m) { const m = get(g[0], g[1], x.mp); if (!m.qs.includes(x)) m.qs.push(x); add(m, g[6] && g[6].length ? g[6] : g[5] ? [g[5]] : []); }
   for (const c of D.chains) for (const st of c.steps) for (const [name, lvl, sp] of st.mobs || []) { const m = get(name, lvl); m.steps.push([c, st]); add(m, sp); }
+  const getMine = (id, name, mp = '') => {
+    const k = `mine:${mp ? mp + ':' : ''}${id}`;
+    if (!mobs.has(k)) mobs.set(k, {key: k, name, level: 0, mine: true, qs: [], steps: [], pts: [], seen: new Set(), mp});
+    return mobs.get(k);
+  };
+  for (const x of D.quests) for (const t of x.i) if (t[4]) { const m = getMine(t[4], t[5] || t[0], x.mp); if (!m.qs.includes(x)) m.qs.push(x); add(m, t[3] && t[3].length ? t[3] : t[2] ? [t[2]] : []); }
+  for (const [id, name, sp] of D.mines || []) add(getMine(id, name), sp);
+  for (const x of D.quests) for (const t of x.i) if (t[4] && !x.mp && !MINE_BY_ITEM.has(t[0])) MINE_BY_ITEM.set(t[0], `mine:${t[4]}`);
   for (const [name, lvl, sp] of D.allMobs || []) add(get(name, lvl), sp);   // усі моби світу (фільтр «Усі моби»)
   for (const [mid, mm] of Object.entries(D.maps || {})) for (const [name, lvl, sp] of mm.allMobs || []) add(get(name, lvl, mid), sp);
 }
@@ -433,7 +442,7 @@ function listView(q = '') {
     const ms = [...mobs.values()].filter(m => has(m.name)).sort((a, b) => b.qs.length + b.steps.length - a.qs.length - a.steps.length);
     found += sec('Квести', byName.slice(0, 40).map(x => qrow(x)), byName.length);
     found += sec('Квести за ціллю (моб, що збирати)', byGoal.slice(0, 40).map(x => qrow(x, goalHit(x))), byGoal.length);
-    found += sec('Моби', ms.slice(0, 30).map(m => `<button class="reg" data-mob="${esc(m.key)}"><b>${esc(m.name)}${lvTxt(m.level)}</b><small>${m.qs.length} кв. · ${m.steps.length} тит. · ${m.pts.length} точок</small></button>`), ms.length);
+    found += sec('Моби', ms.slice(0, 30).map(m => `<button class="reg" data-mob="${esc(m.key)}"><b>${m.mine ? '⛏ ' : ''}${esc(m.name)}${lvTxt(m.level)}</b><small>${m.qs.length} кв. · ${m.steps.length} тит. · ${m.pts.length} точок</small></button>`), ms.length);
     found += sec('НПС', ns.slice(0, 30).map(n => `<button class="reg" data-npc="${n.key}"><b>${esc(n.name)}</b><small>${n.given.length + n.turn.length} кв.</small></button>`), ns.length);
     const ts = [];
     for (const c of D.chains) for (const st of c.steps) {
@@ -463,6 +472,10 @@ function toast(msg) {
 }
 const btnXY = p => `<button class="cd" data-x="${p[0]}" data-z="${p[1]}" title="Клік — скопіювати координати й показати на мапі">${mapXY(p)}</button>`;
 // моб у цілі: «вбити Моб (рів. 2) ×N» і/або «добути Предмет ×5 ← Моб (рів. 2)»; кількість предмета — скільки треба набрати, а не рівень моба
+// предмет зі збору: назва — посилання на шахту / траву, звідки його беруть
+const mineKey = (x, t) => t[4] ? `mine:${x.mp ? x.mp + ':' : ''}${t[4]}` : '';
+const mineFrom = (x, t) => { const k = mineKey(x, t) || MINE_BY_ITEM.get(t[0]); return k && mobs.has(k) ? ` ← <button class="qlink" data-mob="${esc(k)}">⛏ ${esc(mobs.get(k).name)}</button>` : ''; };
+const MINE_BY_ITEM = new Map();
 const lvTxt = l => l ? ` (рів. ${l})` : '';
 function mobGoal(x, name, level, kill, dropName, dropNeed, xy) {
   const b = `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + name + '|' + level)}">${esc(name)}</button>${lvTxt(level)}`;
@@ -478,7 +491,7 @@ function goalHtml(x) {
   // моби без лічильника вбивств + предмети: треба набрати предмети, вбиваючи цих мобів (а не вбити по черзі)
   const mobsOnly = m => m.length && m.every(g => !g[2] && !g[3]);
   const farm = (m, i) => `добути ${i.map(t => `${esc(t[0])} ×${t[1]}`).join(' + ')} (вбиваючи: ${m.map(g => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + g[0] + '|' + g[1])}">${esc(g[0])}</button>${lvTxt(g[1])}`).join(', ')})`;
-  const part = (m, i) => mobsOnly(m) && i.length ? farm(m, i) : [...m.map(g => mobGoal(x, g[0], g[1], g[2], g[3], g[4])), ...i.map(t => `зібрати ${esc(t[0])} ×${t[1]}`)].join(' + ');
+  const part = (m, i) => mobsOnly(m) && i.length ? farm(m, i) : [...m.map(g => mobGoal(x, g[0], g[1], g[2], g[3], g[4])), ...i.map(t => `зібрати ${esc(t[0])} ×${t[1]}${mineFrom(x, t)}`)].join(' + ');
   const talk = tk => 'поговорити з: ' + tk.map(([id, n]) => npcs.has(String(id)) ? `<button class="qlink" data-npc="${id}">${esc(n)}</button>` : esc(n)).join(', ');
   if (x.ch && x.ch.length > 1) {
     const bs = x.ch.map(b => ({m: b.m, i: b.i, t: b.t, n: b.n}));
@@ -489,7 +502,7 @@ function goalHtml(x) {
     if (x.chk === 'or' && brs.length > 1) return brs.join(' <span class="or">або</span> ');
     if (x.chk === 'seq' && brs.length > 1) return 'по черзі: ' + brs.join(' <span class="or">→</span> ');
   }
-  const t = mobsOnly(x.m.map(g => [g[0], g[1], g[2], g[3]])) && x.i.length ? farm(x.m.map(g => [g[0], g[1]]), x.i) : [...siteM, ...x.i.map(t => `зібрати ${esc(t[0])} ×${t[1]}`)].join(' + ');
+  const t = mobsOnly(x.m.map(g => [g[0], g[1], g[2], g[3]])) && x.i.length ? farm(x.m.map(g => [g[0], g[1]]), x.i) : [...siteM, ...x.i.map(t => `зібрати ${esc(t[0])} ×${t[1]}${mineFrom(x, t)}`)].join(' + ');
   if (t) return t;
   return x.tk && x.tk.length ? talk(x.tk) : '';
 }
@@ -498,7 +511,7 @@ let TREES = {};
 function trGoals(x, gl) {
   const mob = (n, l) => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + n + '|' + l)}">${esc(n)}</button>${lvTxt(l)}`;
   return gl.map(g => {
-    if (g[0] === 'i') return `зібрати ${esc(g[1])} ×${g[2]}`;
+    if (g[0] === 'i') return `зібрати ${esc(g[1])} ×${g[2]}${mineFrom(x, [g[1]])}`;
     const [, n, l, kill, dn, need] = g, p = [];
     if (kill) p.push(`вбити ${mob(n, l)} ×${kill}`);
     if (dn) p.push(`добути ${esc(dn)} ×${need || 1} ← ${kill ? esc(n) : mob(n, l)}`);
@@ -552,7 +565,7 @@ function qItem(x) {
 function questsTab(list) {
   const nItem = questsAll().filter(x => x.src).length;
   const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Квести з предметів (${nItem}) — «Оригінал», «Оракул» тощо: предмет падає з мобів рідко</label>` : '';
-  if (!list.length) return opt + `<p class="empty">${sel && sel.kind === 'm' ? 'Завдань із цим мобом немає.' : sel && sel.kind === 'n' ? 'Квестів у цього НПС немає.' : 'Завдань 20–105 рівня тут немає.'}</p>`;
+  if (!list.length) return opt + `<p class="empty">${sel && sel.kind === 'm' ? (sel.id && String(sel.id).startsWith('mine:') ? 'Завдань, де треба цю шахту, немає.' : 'Завдань із цим мобом немає.') : sel && sel.kind === 'n' ? 'Квестів у цього НПС немає.' : 'Завдань 20–105 рівня тут немає.'}</p>`;
   const out = [opt]; let band = null;
   for (const x of list) {
     const b = x.l < 1 ? 'Без вимоги рівня' : x.l < 19 ? `Рівні ${Math.floor(x.l / 5) * 5 || 1}–${Math.floor(x.l / 5) * 5 + 4}` : x.l < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(x.l / 5) * 5}–${Math.floor(x.l / 5) * 5 + 4}`;
@@ -653,7 +666,7 @@ function select(kind, id, focus) {
     head = `<h2>${esc(mm.name)}</h2><p class="zones">Окрема локація: НПС, моби й квести цієї карти.</p>`;
   } else if (kind === 'm') {
     const m = mobs.get(id);
-    head = `<h2>${esc(m.name)}</h2><p class="zones">Моб${m.level ? ' · рівень ' + m.level : ''} · точок появи: ${m.pts.length}</p>`;
+    head = `<h2>${m.mine ? '⛏ ' : ''}${esc(m.name)}</h2><p class="zones">${m.mine ? 'Шахта / трава' : 'Моб'}${m.level ? ' · рівень ' + m.level : ''} · точок: ${m.pts.length}</p>`;
   } else if (kind === 'n') {
     const n = npcs.get(id), r = regById[n.r], z = zoneById[n.z];
     head = `<h2>${esc(n.name)}</h2><p class="zones">НПС${z ? ' · ' + esc(z.properties.n) : ''} ${btnXY(n.pos)}</p>` +
@@ -669,8 +682,8 @@ function select(kind, id, focus) {
     `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
   drawMarks(qs, cs);
   if (kind === 'm') for (const p of mobs.get(id).pts) {
-    L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
-      .bindTooltip(`${esc(mobs.get(id).name)}${mobs.get(id).level ? ' ' + mobs.get(id).level : ''}`, {direction: 'top', offset: [0, -4]});
+    L.circleMarker(toLL(p), {radius: 5, color: mobs.get(id).mine ? '#002a10' : '#2a0000', weight: 1.5, fillColor: mobs.get(id).mine ? '#4fd67a' : '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
+      .bindTooltip(`${mobs.get(id).mine ? '⛏ ' : ''}${esc(mobs.get(id).name)}${mobs.get(id).level ? ' ' + mobs.get(id).level : ''}`, {direction: 'top', offset: [0, -4]});
   }
   try { history.replaceState(null, '', kind === 'm' ? location.pathname : kind === 'map' ? '#map-' + id : kind === 'z' && String(id).includes(':') ? '#map-' + String(id).split(':')[0] : '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
   if (focus && kind === 'm') {
@@ -1068,6 +1081,19 @@ function syncMobLayer() {
   }
 }
 map.on('moveend', syncMobLayer);
+const mineDots = L.layerGroup().addTo(map);
+function syncMineLayer() {
+  mineDots.clearLayers();
+  if (!cfg.allMines || !D || curMap || map.getZoom() < -1.5) return;
+  const b = map.getBounds().pad(.15); let n = 0;
+  for (const [id, name, pts] of D.mines || []) for (const p of pts) {
+    if (!b.contains(toLL(p))) continue;
+    if (++n > 3000) return;
+    L.circleMarker(toLL(p), {radius: 3.5, color: '#002a10', weight: 1, fillColor: '#4fd67a', fillOpacity: .9}).addTo(mineDots)
+      .bindTooltip(`⛏ ${esc(name)}`, {direction: 'top', offset: [0, -3]}).on('click', () => select('m', 'mine:' + id, true));
+  }
+}
+map.on('moveend', syncMineLayer);
 
 // основа локації: мальована «мапа гри» (звичайна) зверху мінімапи або лише мінімапа
 let baseMode = 'game';
@@ -1119,7 +1145,7 @@ function setMap(id) {
   }
   $('#mapsel').value = id;
   npcDots.clearLayers(); npcDotList.length = 0; buildNpcDots(); refreshNpcDots();
-  applyCfg(); syncMobLayer();
+  applyCfg(); syncMobLayer(); syncMineLayer();
 }
 
 // --- панель: ховається, щоб мапа була на весь екран
