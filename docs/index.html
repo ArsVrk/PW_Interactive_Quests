@@ -170,17 +170,35 @@ li.par{list-style:none;border-left:3px solid var(--acc);margin:4px 0 4px 2px;pad
 li.step.done .tt{text-decoration:line-through;opacity:.6}
 .lk,.nc[data-tip]{cursor:help}
 #tip{position:fixed;z-index:3000;display:none;max-width:300px;background:#000d;color:#fff;font:14px/1.35 "PT Sans",sans-serif;padding:8px 10px;border-radius:8px;pointer-events:none;box-shadow:0 4px 16px #000a}
-@media(max-width:760px){#charbtn small{display:none}#charbtn{padding:0 9px}aside{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:48%}#tog{top:auto;bottom:12px;right:12px}.brand{font-size:16px;white-space:normal;line-height:1.05;max-width:104px}#top{gap:8px;padding:0 8px}}
+#grab,#sbtn,#sclose{display:none}
+#sbtn,#sclose{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font-size:18px;cursor:pointer;place-items:center}
+@media(max-width:760px){
+#charbtn small{display:none}#charbtn{padding:0 9px}
+#top{gap:8px;padding:0 8px}.brand{font-size:22px}.brand .bf{display:none}
+#sbtn{display:grid;margin-left:auto}#guidebtn{margin-left:0}#find{display:none}
+body.s-open #top>*:not(#find):not(#sclose){display:none}
+body.s-open #find{display:block;max-width:none;flex:1;margin:0}body.s-open #sclose{display:grid}
+aside{top:auto;left:0;right:0;bottom:0;width:auto;height:var(--sh,48vh);max-height:calc(100vh - 72px);border-radius:16px 16px 0 0;border-bottom:0;transition:height .2s ease,transform .25s ease,opacity .25s ease}
+aside.drag{transition:none}
+body.closed aside{transform:translateY(calc(100% + 24px))}
+#grab{display:grid;place-items:center;height:24px;flex:none;cursor:grab;touch-action:none}#grab i{width:46px;height:5px;border-radius:3px;background:var(--line)}
+aside header{padding:2px 14px 8px;min-height:40px}#hide{top:0}
+#tog{top:auto;bottom:12px;right:12px}
+#cfg,#chars{position:fixed;right:8px;left:8px;top:60px;width:auto;max-height:calc(100vh - 80px);overflow:auto}
+.tabs button,.reg{min-height:48px}
+}
 </style>
 </head>
 <body>
 <div id="map"></div>
 <button id="tog" aria-label="Показати панель" title="Показати панель">☰</button>
 <div id="top">
-  <a class="brand" href="./">Інтерактивна мапа квестів PW</a>
+  <a class="brand" href="./"><span class="bf">Інтерактивна мапа квестів </span>PW</a>
   <select id="mapsel" aria-label="Локація" hidden></select>
   <select id="basesel" aria-label="Вигляд мапи" hidden><option value="game">Мапа гри</option><option value="mini">Мінімапа (рельєф)</option></select>
   <input id="find" type="search" placeholder="Пошук регіону, зони, завдання чи титулу" autocomplete="off" aria-label="Пошук">
+  <button id="sbtn" aria-label="Пошук" title="Пошук">🔍</button>
+  <button id="sclose" aria-label="Закрити пошук" title="Закрити пошук">✕</button>
   <button id="guidebtn" aria-label="Гайд квестів" title="Гайд квестів персонажа: доступні й виконані">📋</button>
   <div class="cfgwrap" id="charwrap">
     <button id="charbtn" aria-expanded="false" title="Персонажі та прогрес"><span aria-hidden="true">👤</span> <b id="charname">Без персонажа</b> <small id="charstat"></small></button>
@@ -202,6 +220,7 @@ li.step.done .tt{text-decoration:line-through;opacity:.6}
   </div>
 </div>
 <aside>
+  <div id="grab" role="separator" aria-label="Потягніть, щоб змінити висоту панелі" tabindex="0"><i></i></div>
   <header>
     <button id="hide" aria-label="Сховати панель" title="Сховати панель">×</button>
     <span class="ptitle">Регіони, завдання, титули</span>
@@ -242,9 +261,10 @@ L.TileLayer.PW.include({
   }
 });
 L.tileLayer = (u, o) => new L.TileLayer.PW(u, o);
-const panelPad = () => (document.body.classList.contains('closed') || innerWidth <= 760) ? [0, 0] : [500, 0];
+const isMob = () => innerWidth <= 760;
+const panelPad = () => document.body.classList.contains('closed') ? [0, 0] : isMob() ? [0, Math.round($('aside').getBoundingClientRect().height)] : [500, 0];
 const map = L.map('map', {crs: L.CRS.Simple, minZoom: -5, maxZoom: 1, zoomSnap: 0.25, zoomDelta: 0.5,
-  wheelPxPerZoomLevel: 90, renderer: L.canvas({padding: 0.6}), attributionControl: false, boxZoom: false});
+  wheelPxPerZoomLevel: 90, renderer: L.canvas({padding: 0.6, tolerance: L.Browser.mobile ? 8 : 0}), attributionControl: false, boxZoom: false});
 const regLabels = L.layerGroup(), zoneLabels = L.layerGroup(), marks = L.layerGroup().addTo(map), qMarks = L.layerGroup().addTo(map);
 const icon = (cls, html, bg) => L.divIcon({className: '', html: `<div class="${cls}"${bg ? ` style="background:${bg}"` : ''}>${html}</div>`, iconSize: [0, 0]});
 
@@ -674,6 +694,7 @@ function turnHtml() {   // у картці НПС: квести, які тут �
   return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
 }
 function select(kind, id, focus, fromBack = false) {
+  if (window.sheetTo && kind !== 'guide' && !fromBack) sheetTo(1, true);
   if (!fromBack) { pushView({t: 'sel', kind, id}); curView = {t: 'sel', kind, id}; }
   // потрібна карта: НПС / моб / локація — своя, зони, регіони й «поза світом» — світова
   const need = kind === 'n' ? (npcs.get(id).mp || '') : kind === 'm' ? (mobs.get(id).mp || '') : kind === 'map' ? id : kind === 'z' && String(id).includes(':') ? String(id).split(':')[0] : kind === 'r' || kind === 'z' || kind === 'out' ? '' : curMap;
@@ -1181,6 +1202,34 @@ function setMap(id) {
 // --- панель: ховається, щоб мапа була на весь екран
 const setPanel = open => { document.body.classList.toggle('closed', !open); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
 $('#hide').onclick = () => setPanel(false);
+// мобільна шторка: ручка тягнеться, відпускання — прилипає до «згорнуто / половина / майже весь екран»
+{
+  const aside = $('aside'), grab = $('#grab');
+  const snaps = () => [84, Math.round(innerHeight * .48), innerHeight - 72];
+  const cur = () => aside.getBoundingClientRect().height;
+  window.sheetTo = (i, force) => { if (!isMob()) return; const h = snaps()[i]; if (force || cur() < h - 8 || i === 0) aside.style.setProperty('--sh', h + 'px'); };
+  let y0 = 0, h0 = 0, moved = 0;
+  grab.addEventListener('pointerdown', e => { grab.setPointerCapture(e.pointerId); y0 = e.clientY; h0 = cur(); moved = 0; aside.classList.add('drag'); });
+  grab.addEventListener('pointermove', e => {
+    if (!grab.hasPointerCapture(e.pointerId)) return;
+    moved = Math.max(moved, Math.abs(e.clientY - y0));
+    const sn = snaps(); aside.style.setProperty('--sh', Math.max(sn[0], Math.min(sn[2], h0 + y0 - e.clientY)) + 'px');
+  });
+  const end = e => {
+    aside.classList.remove('drag'); if (!grab.hasPointerCapture(e.pointerId)) return; grab.releasePointerCapture(e.pointerId);
+    const sn = snaps(), h = cur();
+    let i = sn.reduce((b, v, k) => Math.abs(v - h) < Math.abs(sn[b] - h) ? k : b, 0);
+    if (moved < 5) i = (sn.findIndex(v => Math.abs(v - h0) < 12) + 1) % 3;      // короткий дотик — наступна висота по колу
+    aside.style.setProperty('--sh', sn[i] + 'px'); setTimeout(() => map.invalidateSize(), 250);
+  };
+  grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+  grab.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const sn = snaps(), k = sn.findIndex(v => Math.abs(v - cur()) < 12); aside.style.setProperty('--sh', sn[(k + 1) % 3] + 'px'); } });
+  // пошук на телефоні: лупа розгортає поле на всю шапку
+  $('#sbtn').onclick = () => { document.body.classList.add('s-open'); $('#find').focus(); setPanel(true); sheetTo(1); };
+  $('#sclose').onclick = () => { document.body.classList.remove('s-open'); $('#find').value = ''; navStack.length = 0; listView(''); };
+  $('#find').addEventListener('input', () => sheetTo(1));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('s-open')) $('#sclose').click(); });
+}
 $('#tog').onclick = () => setPanel(true);
 try { if (localStorage.getItem('panel') === '0') document.body.classList.add('closed'); } catch (e) {}
 
