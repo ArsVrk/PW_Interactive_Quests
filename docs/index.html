@@ -22,8 +22,14 @@ body.closed aside{transform:translateX(calc(100% + 24px));opacity:0;pointer-even
 #tog{position:fixed;z-index:1001;top:72px;right:12px;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:22px;cursor:pointer;box-shadow:0 4px 16px #0008;display:none}
 body.closed #tog{display:block}
 #hide{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
-#hide:hover{background:var(--chip)}
-header{position:relative;padding-right:56px;display:flex;align-items:center;min-height:56px}
+#hide:hover,#copylink:hover{background:var(--chip)}
+.qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
+.qf input{width:62px;font:15px "PT Sans",sans-serif;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.chipb{font:700 13px "PT Sans",sans-serif;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;min-height:32px}
+.chipb.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}.chipb:disabled{opacity:.45;cursor:default}.chipb[hidden]{display:none}
+.qfc{margin-left:auto;font-size:13px}
+#copylink{position:absolute;top:10px;right:52px;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mute);font-size:16px;cursor:pointer;line-height:1}
+header{position:relative;padding-right:100px;display:flex;align-items:center;min-height:56px}
 .ptitle{font:700 17px Philosopher,Georgia,serif}
 header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
 h1{font:700 26px/1.05 Philosopher,Georgia,serif;margin:0 0 4px}
@@ -222,6 +228,7 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide{top:0}
 <aside>
   <div id="grab" role="separator" aria-label="Потягніть, щоб змінити висоту панелі" tabindex="0"><i></i></div>
   <header>
+    <button id="copylink" aria-label="Копіювати посилання" title="Копіювати посилання на цей вигляд">🔗</button>
     <button id="hide" aria-label="Сховати панель" title="Сховати панель">×</button>
     <span class="ptitle">Регіони, завдання, титули</span>
   </header>
@@ -434,6 +441,35 @@ function chainsSel() {
 }
 
 // «назад» повертає туди, звідки прийшли: у пошук (із запитом), у список регіонів, до попередньої сутності чи в гайд
+let curQuest = 0, curStep = '';
+// адреса відображає вигляд: #r=5, #z=99, #n=123, #m=Моб|рівень, #map=a37, #out, #guide, #q=пошук, + &t=1 (титули) &quest=ID &step=ланц.крок
+function syncHash() {
+  const p = [];
+  if (sel && sel.kind === 'guide') p.push('guide');
+  else if (sel) { p.push(sel.kind === 'out' ? 'out' : `${sel.kind}=${encodeURIComponent(sel.id)}`); if (tab === 't') p.push('t=1'); if (curQuest) p.push('quest=' + curQuest); if (curStep) p.push('step=' + curStep); }
+  else if (curView.t === 'list' && curView.q.trim()) p.push('q=' + encodeURIComponent(curView.q.trim()));
+  try { history.replaceState(null, '', p.length ? '#' + p.join('&') : location.pathname + location.search); } catch (e) {}
+}
+function applyHash() {
+  const h = location.hash.slice(1); if (!h) return false;
+  const leg = /^(?:(r|z)(\d+)|n(\w+)|map-(\w+))$/.exec(h);                  // старі адреси #r5, #n123, #map-a37
+  const P = leg ? new URLSearchParams(leg[1] ? `${leg[1]}=${leg[2]}` : leg[3] ? `n=${leg[3]}` : `map=${leg[4]}`) : new URLSearchParams(h);
+  const num = v => /^\d+$/.test(v) ? +v : v;
+  tab = P.get('t') ? 't' : 'q';
+  if (P.has('q')) { $('#find').value = P.get('q'); navStack.length = 0; listView(P.get('q')); return true; }
+  if (h === 'guide' || P.has('guide')) { if (store.cur) { guideView(); return true; } return false; }
+  let ok = true;
+  if (P.has('map') && D.maps[P.get('map')]) select('map', P.get('map'), false);
+  else if (P.has('out') || h === 'out') select('out', 0, false);
+  else if (P.has('n') && npcs.has(P.get('n'))) select('n', P.get('n'), true);
+  else if (P.has('m') && mobs.has(P.get('m'))) select('m', P.get('m'), true);
+  else if (P.has('r') && regById[num(P.get('r'))]) select('r', num(P.get('r')), true);
+  else if (P.has('z') && (zoneById[num(P.get('z'))] || (D.maps && /:/.test(P.get('z'))))) select('z', num(P.get('z')), true);
+  else ok = false;
+  if (ok && P.get('quest')) gotoQuest(+P.get('quest'));
+  if (ok && P.get('step')) gotoTitle(P.get('step'));
+  return ok;
+}
 const navStack = []; let curView = {t: 'list', q: ''};
 const viewName = v => v.t === 'list' ? (v.q.trim() ? `Пошук «${esc(v.q.trim())}»` : 'Усі регіони') : v.t === 'guide' ? 'Гайд квестів'
   : v.kind === 'r' ? esc(regById[v.id].properties.name) : v.kind === 'z' ? esc(String(v.id).includes(':') ? v.id : zoneById[v.id].properties.n)
@@ -495,12 +531,12 @@ function listView(q = '', fromBack = false) {
     (mapRows ? `<p class="sep">Інші локації</p>${mapRows}` : '') +
     (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
     '<p class="empty">Нічого не знайдено</p>';
-  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  curQuest = 0; curStep = ''; syncHash();
 }
 
 // копіювання в буфер з коротким повідомленням (координати «341 413» — як у грі)
-function copyText(txt) {
-  const ok = () => toast('Скопійовано: ' + txt);
+function copyText(txt, label) {
+  const ok = () => toast(label || 'Скопійовано: ' + txt);
   const fallback = () => { const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) {} a.remove(); };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(ok, fallback); else fallback();
 }
@@ -601,9 +637,35 @@ function qItem(x) {
       return `<p class="ti">⚔ Титул ${st ? `<button class="qlink" data-title="${c.n}.${st.k}">«${esc(t[1])}»</button>` : `«${esc(t[1])}»`} (ланц. ${t[0]}) — ті самі моби: ${esc(t[2])}</p>`; }).join('') +
     (nx.length ? `<p>↳ далі: ${nx.map(n => go(n.id, n.n) + ` (${n.l})`).join(', ')}</p>` : '') + `</div></li>`;
 }
+// фільтри над списком квестів: рівень від–до, лише невиконані, лише доступні мені (клас/раса/стать/рівень)
+let QF = {from: '', to: '', todo: false, mine: false};
+try { Object.assign(QF, JSON.parse(localStorage.getItem('pw-qf') || '{}')); } catch (e) {}
+const qfOn = () => QF.from !== '' || QF.to !== '' || QF.todo || QF.mine;
+function qFilter(list) {
+  if (!qfOn()) return list;
+  const c = curChar(), f = QF.from === '' ? -1 : +QF.from, t = QF.to === '' ? 999 : +QF.to;
+  return list.filter(x => x.l >= f && x.l <= t && (!QF.todo || !isDone(x)) && (!QF.mine || !c || (canMark(x, me) && x.l <= (c.lvl || 105))));
+}
+function qfHtml() {
+  const c = curChar();
+  return `<div class="qf"><span>Рівень</span><input type="number" id="qfFrom" min="0" max="105" placeholder="від" value="${QF.from}" inputmode="numeric"><span>–</span><input type="number" id="qfTo" min="0" max="105" placeholder="до" value="${QF.to}" inputmode="numeric">` +
+    `<button type="button" class="chipb${QF.todo ? ' on' : ''}" data-qf="todo"${c ? '' : ' disabled title="Створіть персонажа"'}>Не виконані</button>` +
+    `<button type="button" class="chipb${QF.mine ? ' on' : ''}" data-qf="mine"${c ? '' : ' disabled title="Створіть персонажа"'}>Мені доступні</button>` +
+    `<button type="button" class="chipb" data-qf="reset" ${qfOn() ? '' : 'hidden'}>Скинути</button><span class="qfc" id="qfcnt"></span></div>`;
+}
+function rerenderQuests() {
+  if (!sel || tab !== 'q' || !$('#tab')) return;
+  const qs = questsSel(), f = qFilter(qs);
+  $('#tab').innerHTML = questsTab(qs) + turnHtml();
+  const n = $('#qfcnt'); if (n) n.textContent = qfOn() ? `показано ${f.length} з ${qs.length}` : '';
+  const r = $('[data-qf="reset"]'); if (r) r.hidden = !qfOn();
+  drawMarks(f, chainsSel());
+}
 function questsTab(list) {
+  const total = list.length; list = qFilter(list);
   const nItem = questsAll().filter(x => x.src).length;
   const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Квести з предметів (${nItem}) — «Оригінал», «Оракул» тощо: предмет падає з мобів рідко</label>` : '';
+  if (!list.length && total) return opt + '<p class="empty">За цими фільтрами квестів нема. Натисніть «Скинути».</p>';
   if (!list.length) return opt + `<p class="empty">${sel && sel.kind === 'm' ? (sel.id && String(sel.id).startsWith('mine:') ? 'Завдань, де треба цю шахту, немає.' : 'Завдань із цим мобом немає.') : sel && sel.kind === 'n' ? 'Квестів у цього НПС немає.' : 'Завдань 20–105 рівня тут немає.'}</p>`;
   const out = [opt]; let band = null;
   for (const x of list) {
@@ -694,6 +756,7 @@ function turnHtml() {   // у картці НПС: квести, які тут �
   return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
 }
 function select(kind, id, focus, fromBack = false) {
+  curQuest = 0; curStep = '';
   if (window.sheetTo && kind !== 'guide' && !fromBack) sheetTo(1, true);
   if (!fromBack) { pushView({t: 'sel', kind, id}); curView = {t: 'sel', kind, id}; }
   // потрібна карта: НПС / моб / локація — своя, зони, регіони й «поза світом» — світова
@@ -726,8 +789,10 @@ function select(kind, id, focus, fromBack = false) {
   $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
     `<div class="tabs"><button data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${qs.length})</button>` +
     `<button data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.reduce((n, c) => n + c.steps.filter(st => st.has_title).length, 0)})</button></div>` +
+    (tab === 'q' ? qfHtml() : '') +
     `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
-  drawMarks(qs, cs);
+  if (tab === 'q' && qfOn()) { const n = $('#qfcnt'); if (n) n.textContent = `показано ${qFilter(qs).length} з ${qs.length}`; }
+  drawMarks(tab === 'q' ? qFilter(qs) : qs, cs);
   selMob = [];
   if (kind === 'm') for (const p of mobs.get(id).pts) {     // вибраний моб: яскрава точка з білим ободом (фонові точки при цьому тьмяніють)
     const mine = mobs.get(id).mine, ll = toLL(p), r = mobR(true);
@@ -736,7 +801,7 @@ function select(kind, id, focus, fromBack = false) {
       .bindTooltip(`${mine ? '⛏ ' : ''}${esc(mobs.get(id).name)}${mobs.get(id).level ? ' ' + mobs.get(id).level : ''}`, {direction: 'top', offset: [0, -4]});
     selMob.push([dot, halo]);
   }
-  try { history.replaceState(null, '', kind === 'm' ? location.pathname : kind === 'map' ? '#map-' + id : kind === 'z' && String(id).includes(':') ? '#map-' + String(id).split(':')[0] : '#' + (kind === 'out' ? 'out' : kind + id)); } catch (e) {}
+  syncHash();
   if (focus && kind === 'm') {
     const pts = mobs.get(id).pts;
     if (pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
@@ -817,6 +882,7 @@ function openQuest(id, pan) {
   if (!li) return;
   const open = !li.classList.contains('on') || !pan;
   li.classList.toggle('on', open);
+  curQuest = open ? id : 0; curStep = ''; syncHash();
   if (!open) return;
   if (!pan) li.scrollIntoView({block: 'center', behavior: 'smooth'});
   const x = D.quests.find(q => q.id === id), pts = [];
@@ -869,6 +935,7 @@ function gotoQuest(id) {  // посилання «після / далі»: ві�
 // крок титулу: підсвітити в списку й показати на мапі точки його мобів (червоні)
 function markStep(li) {
   document.querySelectorAll('.step.on').forEach(e => e.classList.remove('on')); li.classList.add('on');
+  curStep = `${li.dataset.c}.${li.dataset.k}`; curQuest = 0; syncHash();
   qMarks.clearLayers();
   const c = D.chains.find(c => c.n == li.dataset.c), s = c && c.steps.find(s => s.k == li.dataset.k), pts = [];
   for (const [name, id, sp] of (s && s.npcs) || []) for (const p of sp) {   // НПС для розмов (жовті круги з іменем)
@@ -1019,13 +1086,14 @@ function guideView() {
   }
   if (!keys.length) out.push(`<p class="empty">${avail ? 'Усе виконано або недоступне цьому персонажу.' : 'Виконаних квестів поки немає — відмічайте їх галочками.'}</p>`);
   $('#list').innerHTML = out.join('');
-  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  syncHash();
 }
 $('#guidebtn').onclick = () => { setPanel(true); if (!store.cur) { $('#charbtn').click(); return; } if (sel && sel.kind === 'guide') return listView($('#find').value); if (curMap) setMap(''); guideView(); };
 
 // --- події панелі
 $('#find').addEventListener('input', e => { navStack.length = 0; listView(e.target.value); });
 const refresh = () => { setMe(); updateChar(); if (!D) return; if (sel && sel.kind === 'guide') return guideView(); if (sel) select(sel.kind, sel.id, false); else listView($('#find').value); };
+$('#list').addEventListener('input', e => { if (e.target.id === 'qfFrom' || e.target.id === 'qfTo') { QF[e.target.id === 'qfFrom' ? 'from' : 'to'] = e.target.value; try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {} rerenderQuests(); } });
 $('#list').addEventListener('change', e => { if (e.target.id === 'showItem') { showItem = e.target.checked; select(sel.kind, sel.id, false); } });
 $('#list').addEventListener('click', e => {
   const tp = e.target.closest('[data-tip]');
@@ -1048,6 +1116,13 @@ $('#list').addEventListener('click', e => {
   }
   const t = e.target.closest('button,li.step,.qs>li');
   if (!t) return;
+  if (t.dataset.qf) {
+    if (t.dataset.qf === 'reset') QF = {from: '', to: '', todo: false, mine: false}; else QF[t.dataset.qf] = !QF[t.dataset.qf];
+    try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {}
+    const f = $('#qfFrom'), to = $('#qfTo'); if (f) f.value = QF.from; if (to) to.value = QF.to;
+    document.querySelectorAll('.qf .chipb[data-qf="todo"],.qf .chipb[data-qf="mine"]').forEach(b => b.classList.toggle('on', !!QF[b.dataset.qf]));
+    return rerenderQuests();
+  }
   if (t.id === 'back') return goBack();
   if (t.dataset.map) return select('map', t.dataset.map, false);
   if (t.dataset.g) { guideTab = t.dataset.g; return guideView(); }
@@ -1202,6 +1277,7 @@ function setMap(id) {
 // --- панель: ховається, щоб мапа була на весь екран
 const setPanel = open => { document.body.classList.toggle('closed', !open); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
 $('#hide').onclick = () => setPanel(false);
+$('#copylink').onclick = () => copyText(location.href, 'Посилання скопійовано');
 // мобільна шторка: ручка тягнеться, відпускання — прилипає до «згорнуто / половина / майже весь екран»
 {
   const aside = $('aside'), grab = $('#grab');
@@ -1373,12 +1449,8 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   }
   D.regions.sort((a, b) => (b.properties.chains.length > 0) - (a.properties.chains.length > 0) || (a.properties.chains[0] ?? 99) - (b.properties.chains[0] ?? 99) || a.properties.name.localeCompare(b.properties.name, 'uk'));
   map.on('zoomend', restyle); applyCfg();
-  const m = /^#(?:(r|z)(\d+)|(out)|n(\w+)|map-(\w+))$/.exec(location.hash);
-  if (m && m[5] && D.maps[m[5]]) select('map', m[5], false);
-  else if (m && m[3]) select('out', 0, false);
-  else if (m && m[4] && npcs.has(m[4])) select('n', m[4], true);
-  else if (m && (m[1] === 'r' ? regById[+m[2]] : zoneById[+m[2]])) select(m[1], +m[2], true);
-  else listView();
+  if (!applyHash()) listView();
+  addEventListener('hashchange', applyHash);
 }).catch(e => { $('#list').innerHTML = `<p class="empty">Не вдалося завантажити дані: ${esc(e)}</p>`; });
 }
 </script>
