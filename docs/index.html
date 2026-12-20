@@ -46,7 +46,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .prog .pn{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.35}.prog .pn b{color:var(--ink)}
 .prog.compact{padding-bottom:20px}
 .bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
-.qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh{color:var(--mute);font-weight:400;margin-top:14px}
+.qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh,.sep.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
 .ch{color:var(--mute);font-style:italic;white-space:nowrap}
 .qx{display:inline-block;margin-top:2px;color:var(--acc)}
@@ -251,10 +251,10 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
       <p class="note">Коли межі сховані, зона підсвічується при наведенні курсора.</p>
       <label class="opt"><input type="checkbox" data-k="regLabels"> Назви регіонів</label>
       <label class="opt"><input type="checkbox" data-k="zoneLabels"> Назви зон</label>
-      <label class="opt"><input type="checkbox" data-k="allNpc"> Усі НПС (бета)</label>
+      <label class="opt"><input type="checkbox" data-k="onlyQ"> Лише НПС, у яких можна взяти квест</label>
       <label class="opt"><input type="checkbox" data-k="allMobs"> Усі моби (бета)</label>
       <label class="opt"><input type="checkbox" data-k="allMines"> Квестові шахти й трави</label>
-      <p class="note">Жовті точки — усі НПС світу, наведіть курсор, щоб побачити ім’я. З’являються при наближенні.</p>
+      <p class="note">НПС світу видно завжди (при наближенні): помаранчеві видають доступні вам квести, рожеві лише приймають, жовті — без доступних квестів. Наведіть курсор, щоб побачити ім’я.</p>
     </div>
   </div>
 </div>
@@ -310,12 +310,14 @@ const regLabels = L.layerGroup(), zoneLabels = L.layerGroup(), marks = L.layerGr
 const icon = (cls, html, bg) => L.divIcon({className: '', html: `<div class="${cls}"${bg ? ` style="background:${bg}"` : ''}>${html}</div>`, iconSize: [0, 0]});
 
 // --- налаштування (зберігаються в браузері)
-const cfg = {borders: true, regLabels: false, zoneLabels: false, allNpc: false, allMobs: false, allMines: false};
+const cfg = {borders: true, regLabels: false, zoneLabels: false, onlyQ: false, allMobs: false, allMines: false};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('pw-cfg') || '{}')); } catch (e) {}
+delete cfg.allNpc;      // старий прапорець «Усі НПС»: тепер усі НПС видно завжди
 function applyCfg() {
   for (const [k, g] of [['regLabels', regLabels], ['zoneLabels', zoneLabels]]) cfg[k] && !curMap ? g.addTo(map) : g.remove();
   if (instLabels) cfg.zoneLabels ? instLabels.addTo(map) : instLabels.remove();
   if (zoneLayer) restyle();
+  try { refresh(); } catch (e) {}      // перемалювати позначки (фільтр НПС)
 }
 $('#cfgbtn').onclick = e => { const o = $('#cfg').hidden; $('#cfg').hidden = !o; if (o) { $('#chars').hidden = true; $('#charbtn').setAttribute('aria-expanded', false); } e.currentTarget.setAttribute('aria-expanded', o); };
 document.addEventListener('pointerdown', e => {
@@ -931,7 +933,10 @@ const npcListHtml = f => {
 function turnHtml() {   // у картці НПС: квести, які тут здають, але видають в іншого
   if (!sel || sel.kind !== 'n') return '';
   const t = npcs.get(sel.id).turn.filter(x => okFor(x) && (showItem || !x.src));
-  return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
+  if (!t.length) return '';
+  const bad = curChar() ? t.filter(x => !availX(x)) : [], ok = t.filter(x => !bad.includes(x));      // недоступні персонажу — тьмяно, внизу, як у списку квестів
+  return (ok.length ? `<p class="sep">Здати тут (${ok.length})</p><ul class="qs">${ok.map(qItem).join('')}</ul>` : '') +
+    (bad.length ? `<p class="sep dimh">Здати тут, але недоступні персонажу (${bad.length})</p><ul class="qs dim">${bad.map(qItem).join('')}</ul>` : '');
 }
 function select(kind, id, focus, fromBack = false) {
   curQuest = 0; curStep = '';
@@ -997,11 +1002,11 @@ function select(kind, id, focus, fromBack = false) {
 const knownPre = x => x.pre.filter(p => questById.has(p[0]));
 const preDone = x => { const kp = knownPre(x); return x.pre.length > 0 && (kp.length === 0 ? true : kp.some(p => curChar()?.q[p[0]])); };
 const locked = x => x.pre.length > 0 && !preDone(x);
-// усі доступні персонажу квести НПС виконані — його позначка жовта, як у звичайних НПС
+// у вибраного персонажа в НПС нічого немає для нього (усе виконане або недоступне за рівнем, класом, статтю, расою, культивацією чи ланцюгом) — позначка жовта, як у звичайних НПС.
+// Без персонажа нічого не фарбуємо: видно все
 function allDone(xs) {
   if (!curChar()) return false;
-  const mine = xs.filter(x => canMark(x, me));
-  return mine.length > 0 && mine.every(isDone);
+  return !xs.some(x => !isDone(x) && availX(x));
 }
 // міні-картка моба / шахти: рівень, скільки квестів і титулів, найближчі квести
 function mobTip(key) {
@@ -1450,10 +1455,10 @@ $('#list').addEventListener('click', e => {
   if (t.dataset.q) openQuest(+t.dataset.q, true);
 });
 
-// --- усі НПС світу: окремий шар точок (фільтр у налаштуваннях)
+// --- усі НПС світу: окремий шар точок (у налаштуваннях можна залишити лише тих, у кого є квест)
 const npcDots = L.layerGroup();
 function syncNpcLayer() {
-  const on = cfg.allNpc && map.getZoom() >= -2.5;
+  const on = map.getZoom() >= -2.5;
   if (on && !map.hasLayer(npcDots)) npcDots.addTo(map); else if (!on && map.hasLayer(npcDots)) npcDots.remove();
 }
 const npcDotList = [];   // {c: кружечок, n: НПС | undefined, p: точка}
@@ -1481,7 +1486,9 @@ function refreshNpcDots(drawn = []) {
   for (const d of npcDotList) {
     d.c.setStyle({fillColor: npcDotColor(d.n)});
     const dup = drawn.some(q => Math.abs(q[0] - d.p[0]) < 12 && Math.abs(q[1] - d.p[1]) < 12);
-    if (dup) npcDots.removeLayer(d.c); else if (!npcDots.hasLayer(d.c)) npcDots.addLayer(d.c);
+    // фільтр «Лише НПС, у яких можна взяти квест»: з персонажем — лише доступні йому й ще не виконані
+    const hide = cfg.onlyQ && !(d.n && d.n.given.some(x => !curChar() || (!isDone(x) && availX(x))));
+    if (dup || hide) npcDots.removeLayer(d.c); else if (!npcDots.hasLayer(d.c)) npcDots.addLayer(d.c);
   }
 }
 
