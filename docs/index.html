@@ -43,7 +43,8 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .pbar .mt span{position:absolute;top:19px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--mute);white-space:nowrap}
 .prog .pn{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.35}.prog .pn b{color:var(--ink)}
 .prog.compact{padding-bottom:20px}
-.qs.dim{opacity:.45}.qs.dim:hover{opacity:.8}.lv.dimh{color:var(--mute);font-weight:400;margin-top:14px}
+.bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
+.qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .hello{background:var(--chip);border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:4px 0 10px;font-size:15px}.hello .cact{margin-top:8px}
 .qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
 .qf input{width:62px;font:15px "PT Sans",sans-serif;padding:6px 8px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -489,6 +490,9 @@ function computeSides() {
   for (const q of D.quests) { const r = side(q.id, new Set()); if (r) SIDE.set(q.id, r); }
 }
 const cultOk = (x, m) => m.cult === undefined || !SIDE.has(x.id) || SIDE.get(x.id) === m.cult;
+// рівень персонажа: квест із вищим мінімальним рівнем ще недоступний (виконаний лишається доступним для зняття позначки)
+const tooHigh = x => { const c = curChar(); return !!c && !isDone(x) && x.l > (c.lvl || 105); };
+const availX = x => canMark(x, me) && !tooHigh(x);
 const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
 // номери статусу з гри (поле «Статус» у вікні «Персонаж»); відомі значення: 4, 20, 21, 30
 const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21: 'Просвітлений', 30: 'Демон'};
@@ -760,9 +764,10 @@ function qItem(x) {
   const nx = x.then.map(id => D.quests.find(q => q.id === id)).filter(Boolean);
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
   const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
-  const ck = !!curChar(), lockR = ck && !canMark(x, me);
-  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ' disabled title="Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде"' : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl">${x.l}</span><div><div class="qn">${esc(x.n)}</div>` +
+  const ck = !!curChar(), hi = ck && tooHigh(x), lockR = ck && (!canMark(x, me) || hi);
+  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl">${x.l}</span><div><div class="qn">${esc(x.n)}</div>` +
     `<div class="qm">${pinBtn(x)}${esc(x.c)} · ${who}${x.gp && !x.src ? ' ' + btnXY(x.gp) : ''}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
+    (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
     (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
     (x.pre.length && !preDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
@@ -805,15 +810,15 @@ function questsTab(list) {
   if (!list.length) return opt + `<p class="empty">${sel && sel.kind === 'm' ? (sel.id && String(sel.id).startsWith('mine:') ? 'Завдань, де треба цю шахту, немає.' : 'Завдань із цим мобом немає.') : sel && sel.kind === 'n' ? 'Квестів у цього НПС немає.' : 'Завдань 20–105 рівня тут немає.'}</p>`;
   const out = [opt]; let band = null;
   // квести, недоступні вибраному персонажу (клас, стать, раса, Рай/Пекло): окремо внизу й тьмяно, у лічильник вкладки не входять
-  const foreign = curChar() ? list.filter(x => !canMark(x, me)) : [];
-  if (foreign.length) list = list.filter(x => canMark(x, me));
+  const foreign = curChar() ? list.filter(x => !availX(x)) : [];
+  if (foreign.length) list = list.filter(x => availX(x));
   for (const x of list) {
     const b = x.l < 1 ? 'Без вимоги рівня' : x.l < 19 ? `Рівні ${Math.floor(x.l / 5) * 5 || 1}–${Math.floor(x.l / 5) * 5 + 4}` : x.l < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(x.l / 5) * 5}–${Math.floor(x.l / 5) * 5 + 4}`;
     if (b !== band) { if (band) out.push('</ul>'); out.push(`<p class="lv">${b}</p><ul class="qs">`); band = b; }
     out.push(qItem(x));
   }
   if (band) out.push('</ul>');
-  if (foreign.length) out.push(`<p class="lv dimh">Недоступні цьому персонажу (${foreign.length}) — інший клас, стать, раса чи культивація</p><ul class="qs dim">${foreign.map(qItem).join('')}</ul>`);
+  if (foreign.length) out.push(`<p class="lv dimh">Недоступні цьому персонажу (${foreign.length}) — інший клас, стать, раса, культивація чи вищий рівень</p><ul class="qs dim">${foreign.map(qItem).join('')}</ul>`);
   return out.join('');
 }
 function todoHtml(t, st) {
@@ -928,7 +933,7 @@ function select(kind, id, focus, fromBack = false) {
   }
   const backTxt = '← ' + viewName(navStack.length ? navStack[navStack.length - 1] : {t: 'list', q: ''});
   $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
-    `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${curChar() ? qs.filter(x => canMark(x, me)).length : qs.length})</button>` +
+    `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${curChar() ? qs.filter(availX).length : qs.length})</button>` +
     `<button role="tab" aria-selected="${tab === 't'}" data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.reduce((n, c) => n + c.steps.filter(st => st.has_title).length, 0)})</button></div>` +
     (tab === 'q' ? qfHtml() : '') +
     `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
