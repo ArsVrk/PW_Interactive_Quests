@@ -45,6 +45,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .prog.compact{padding-bottom:20px}
 .bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
 .qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh{color:var(--mute);font-weight:400;margin-top:14px}
+.qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
 .hello{background:var(--chip);border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:4px 0 10px;font-size:15px}.hello .cact{margin-top:8px}
 .qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
 .qf input{width:62px;font:15px "PT Sans",sans-serif;padding:6px 8px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -499,6 +500,8 @@ function effL(x, seen = new Set()) {
   const v = Math.max(0, ...knownPre(x).map(p => effL(questById.get(p[0]), seen)));
   seen.delete(x.id); effMemo.set(x.id, v); return v;
 }
+// назва квесту в кольорі з шаблону гри (^RRGGBB); у світлій темі колір затемнюється для читабельності
+const qn = x => x.cc ? `<span class="qcol" style="--qc:#${x.cc}">${esc(x.n)}</span>` : esc(x.n);
 const tooHigh = x => { const c = curChar(); return !!c && !isDone(x) && effL(x) > (c.lvl || 105); };
 const availX = x => canMark(x, me) && !tooHigh(x) && !(curChar() && !isDone(x) && locked(x));      // відкриється лише після попереднього квесту
 const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
@@ -570,7 +573,7 @@ function routeView() {
   $('#list').innerHTML = `<button class="lnk" id="back">${back}</button><h2>🧭 Маршрут</h2>` +
     (qs.length ? `<p class="zones">${qs.length} квест${qs.length === 1 ? '' : qs.length < 5 ? 'и' : 'ів'}, ${stops.length} зупин${stops.length < 5 ? 'ки' : 'ок'}, по прямій ≈ ${fmtKm(routeLen(stops))}</p>` +
       `<div class="cact"><button data-rp="opt"${qs.length < 3 ? ' disabled' : ''}>↻ Оптимізувати порядок</button><button data-rp="clear" class="del">Очистити</button></div><ol class="route">` +
-      qs.map((x, i) => { const sp = questStops(x); return `<li data-rq="${x.id}"><div class="rh"><b><button class="qlink" data-goto="${x.id}">${esc(x.n)}</button></b><small>${x.l} рів.</small>` +
+      qs.map((x, i) => { const sp = questStops(x); return `<li data-rq="${x.id}"><div class="rh"><b><button class="qlink" data-goto="${x.id}">${qn(x)}</button></b><small>${x.l} рів.</small>` +
         `<span class="ra"><button data-rp="up" data-id="${x.id}" aria-label="Вище"${i ? '' : ' disabled'}>↑</button><button data-rp="down" data-id="${x.id}" aria-label="Нижче"${i < qs.length - 1 ? '' : ' disabled'}>↓</button><button data-rp="del" data-id="${x.id}" aria-label="Прибрати">✕</button></span></div>` +
         sp.map(s => `<div class="rs"><i>${s.role === 'взяти' ? '📜' : s.role === 'ціль' ? '🎯' : '✔'}</i> ${s.role}${s.who ? ': ' + esc(s.who) : ''} ${btnXY(s.p)}</div>`).join('') + `</li>`; }).join('') + '</ol>'
       : '<p class="empty">Маршрут порожній. Натисніть 📌 біля квесту, щоб додати його: на мапі з’явиться лінія між закріпленими квестами.</p>');
@@ -654,7 +657,7 @@ function listView(q = '', fromBack = false) {
   if (q.length >= 2) {
     const has = t => String(t ?? '').toLowerCase().includes(q);
     const where = x => x.mp ? D.maps[x.mp].name : x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : 'поза світом';
-    const qrow = (x, extra) => `<button class="reg" data-goto="${x.id}"><b><i class="ic">📜</i>${esc(x.n)}</b><small>${extra ? esc(extra) + ' · ' : ''}${x.l} · ${esc(x.g || 'авто')} · ${esc(where(x))}</small></button>`;
+    const qrow = (x, extra) => `<button class="reg" data-goto="${x.id}"><b><i class="ic">📜</i>${qn(x)}</b><small>${extra ? esc(extra) + ' · ' : ''}${x.l} · ${esc(x.g || 'авто')} · ${esc(where(x))}</small></button>`;
     const sec = (title, rows, total) => rows.length ? `<p class="sep">${title} (${rows.length}${total > rows.length ? '+' : ''})</p>` + rows.join('') : '';
     const byName = D.quests.filter(x => !isTitleQ(x) && has(x.n)).sort((x, y) => x.l - y.l);
     const goalHit = x => { const m = x.m.find(m => has(m[0])), i = x.i.find(i => has(i[0])); return m ? 'моб: ' + m[0] : i ? 'збір: ' + i[0] : ''; };
@@ -773,7 +776,7 @@ function qItem(x) {
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
   const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
   const ck = !!curChar(), hi = ck && tooHigh(x), lockR = ck && (!canMark(x, me) || hi);
-  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl"${!x.l && effL(x) ? ' title="Свого рівня нема: рівень попередніх квестів ланцюга"' : ''}>${x.l || (effL(x) ? '≈' + effL(x) : 0)}</span><div><div class="qn">${esc(x.n)}</div>` +
+  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl"${!x.l && effL(x) ? ' title="Свого рівня нема: рівень попередніх квестів ланцюга"' : ''}>${x.l || (effL(x) ? '≈' + effL(x) : 0)}</span><div><div class="qn">${qn(x)}</div>` +
     `<div class="qm">${pinBtn(x)}${esc(x.c)} · ${who}${x.gp && !x.src ? ' ' + btnXY(x.gp) : ''}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
     (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
@@ -1187,7 +1190,7 @@ function gRow(m, x, stage = '', depth = 0) {
   const tip = st === 'high' ? ` data-tip="Потрібен ${m.eff.get(x.id)} рівень"` : '';
   const after = st === 'lock' ? `<div class="g-sub">🔒 після: ${bl.map(a => `<button class="qlink" data-goto="${a[0]}">${esc(a[1])}</button>`).join(', ')}</div>` : '';
   return `<li class="g-q st-${st}" data-q="${x.id}"${depth ? ` style="margin-left:${Math.min(depth, 6) * 12}px"` : ''}><input type="checkbox" class="qdone" aria-label="Виконано"${isDone(x) ? ' checked' : ''}><span class="lvl">${m.eff.has(x.id) ? m.eff.get(x.id) : (x.l || '—')}</span><div>` +
-    `<div class="qn">${stage ? `<i class="tn">${stage}.</i>` : ''}<button class="qlink" data-goto="${x.id}"${tip}>${esc(x.n)}</button>${pinBtn(x)}${shared.length ? `<span class="g-mob" data-tip="Той самий моб є ще в інших квестах чи титулах: ${esc(shared.map(k => k.split('|')[0]).join(', '))} — можна вбивати разом">🔗 разом</span>` : ''}</div>` +
+    `<div class="qn">${stage ? `<i class="tn">${stage}.</i>` : ''}<button class="qlink" data-goto="${x.id}"${tip}>${qn(x)}</button>${pinBtn(x)}${shared.length ? `<span class="g-mob" data-tip="Той самий моб є ще в інших квестах чи титулах: ${esc(shared.map(k => k.split('|')[0]).join(', '))} — можна вбивати разом">🔗 разом</span>` : ''}</div>` +
     `<div class="g-sub">${cellsInfo(x)}${n ? `<button class="qlink" data-npc="${n.key}">${esc(n.name)}</button>${x.gp ? ' ' + btnXY(x.gp) : ''}` : esc(x.g || 'видається автоматично після попереднього')}${placeOf(x) ? ' · ' + esc(placeOf(x)) : ''}</div>${after}${TREES[x.id] && st !== 'ok' ? `<details class="g-tr"><summary>кроки квесту</summary>${qBody(x)}</details>` : qBody(x)}</div></li>`;
 }
 // «Що закрити далі»: доступні зараз квести, що рахуються в лічильник, згруповані за регіонами; найбільші регіони — пачка до наступної віхи
@@ -1259,7 +1262,7 @@ function guideView() {
     const mob = mobs.get(k), top = Math.max(...qs.map(x => m.eff.get(x.id)));
     const blocked = qs.filter(x => m.state(x) === 'lock');
     let txt = `${qs.length} квест${qs.length > 1 ? 'и' : ''}${steps.length ? ' + ' + steps.length + ' крок(и) титулів' : ''}: ` +
-      qs.map(x => `<button class="qlink" data-goto="${x.id}">${esc(x.n)}</button>`).join(', ') +
+      qs.map(x => `<button class="qlink" data-goto="${x.id}">${qn(x)}</button>`).join(', ') +
       (steps.length ? ' · ⚔ ' + titleBtns(steps, 3) : '');
     txt += blocked.length
       ? `<br>⏳ Не беріть усе одразу: ${blocked.map(x => `«${esc(x.n)}» відкриється після «${esc(m.blockers(x).map(a => a[1]).join('», «'))}»`).join('; ')} — виконайте їх першими, щоб вбити моба один раз.`
