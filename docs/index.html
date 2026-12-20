@@ -491,8 +491,16 @@ function computeSides() {
 }
 const cultOk = (x, m) => m.cult === undefined || !SIDE.has(x.id) || SIDE.get(x.id) === m.cult;
 // рівень персонажа: квест із вищим мінімальним рівнем ще недоступний (виконаний лишається доступним для зняття позначки)
-const tooHigh = x => { const c = curChar(); return !!c && !isDone(x) && x.l > (c.lvl || 105); };
-const availX = x => canMark(x, me) && !tooHigh(x);
+const effMemo = new Map();
+function effL(x, seen = new Set()) {
+  if (effMemo.has(x.id)) return effMemo.get(x.id);
+  if (x.l > 0 || !x.pre.length || seen.has(x.id)) return x.l;
+  seen.add(x.id);
+  const v = Math.max(0, ...knownPre(x).map(p => effL(questById.get(p[0]), seen)));
+  seen.delete(x.id); effMemo.set(x.id, v); return v;
+}
+const tooHigh = x => { const c = curChar(); return !!c && !isDone(x) && effL(x) > (c.lvl || 105); };
+const availX = x => canMark(x, me) && !tooHigh(x) && !(curChar() && !isDone(x) && locked(x));      // відкриється лише після попереднього квесту
 const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
 // номери статусу з гри (поле «Статус» у вікні «Персонаж»); відомі значення: 4, 20, 21, 30
 const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21: 'Просвітлений', 30: 'Демон'};
@@ -765,12 +773,12 @@ function qItem(x) {
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
   const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
   const ck = !!curChar(), hi = ck && tooHigh(x), lockR = ck && (!canMark(x, me) || hi);
-  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl">${x.l}</span><div><div class="qn">${esc(x.n)}</div>` +
+  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl"${!x.l && effL(x) ? ' title="Свого рівня нема: рівень попередніх квестів ланцюга"' : ''}>${x.l || (effL(x) ? '≈' + effL(x) : 0)}</span><div><div class="qn">${esc(x.n)}</div>` +
     `<div class="qm">${pinBtn(x)}${esc(x.c)} · ${who}${x.gp && !x.src ? ' ' + btnXY(x.gp) : ''}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
     (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
     (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
-    (x.pre.length && !preDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
+    (x.pre.length && !preDone(x) && !isDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
     `<div class="qd">` +
     (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
     qBody(x) +
@@ -809,16 +817,17 @@ function questsTab(list) {
   if (!list.length && total) return opt + '<p class="empty">За цими фільтрами квестів нема. Натисніть «Скинути».</p>';
   if (!list.length) return opt + `<p class="empty">${sel && sel.kind === 'm' ? (sel.id && String(sel.id).startsWith('mine:') ? 'Завдань, де треба цю шахту, немає.' : 'Завдань із цим мобом немає.') : sel && sel.kind === 'n' ? 'Квестів у цього НПС немає.' : 'Завдань 20–105 рівня тут немає.'}</p>`;
   const out = [opt]; let band = null;
+  list = [...list].sort((a, b) => effL(a) - effL(b) || a.l - b.l);
   // квести, недоступні вибраному персонажу (клас, стать, раса, Рай/Пекло): окремо внизу й тьмяно, у лічильник вкладки не входять
   const foreign = curChar() ? list.filter(x => !availX(x)) : [];
   if (foreign.length) list = list.filter(x => availX(x));
   for (const x of list) {
-    const b = x.l < 1 ? 'Без вимоги рівня' : x.l < 19 ? `Рівні ${Math.floor(x.l / 5) * 5 || 1}–${Math.floor(x.l / 5) * 5 + 4}` : x.l < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(x.l / 5) * 5}–${Math.floor(x.l / 5) * 5 + 4}`;
+    const lv_ = effL(x), b = lv_ < 1 ? 'Без вимоги рівня' : lv_ < 19 ? `Рівні ${Math.floor(lv_ / 5) * 5 || 1}–${Math.floor(lv_ / 5) * 5 + 4}` : lv_ < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(lv_ / 5) * 5}–${Math.floor(lv_ / 5) * 5 + 4}`;
     if (b !== band) { if (band) out.push('</ul>'); out.push(`<p class="lv">${b}</p><ul class="qs">`); band = b; }
     out.push(qItem(x));
   }
   if (band) out.push('</ul>');
-  if (foreign.length) out.push(`<p class="lv dimh">Недоступні цьому персонажу (${foreign.length}) — інший клас, стать, раса, культивація чи вищий рівень</p><ul class="qs dim">${foreign.map(qItem).join('')}</ul>`);
+  if (foreign.length) out.push(`<p class="lv dimh">Недоступні цьому персонажу (${foreign.length}) — ще не відкрито попередній квест, вищий рівень, інший клас, стать, раса чи культивація</p><ul class="qs dim">${foreign.map(qItem).join('')}</ul>`);
   return out.join('');
 }
 function todoHtml(t, st) {
@@ -961,7 +970,9 @@ function select(kind, id, focus, fromBack = false) {
   }
 }
 // квест розблоковано, якщо всі попередні виконані поточним персонажем
-const preDone = x => x.pre.length > 0 && x.pre.every(p => curChar()?.q[p[0]]);
+// передумови — «АБО»: достатньо виконати одну з відомих сайту (у даних персонажа є виконані квести з невиконаними іншими передумовами)
+const knownPre = x => x.pre.filter(p => questById.has(p[0]));
+const preDone = x => { const kp = knownPre(x); return x.pre.length > 0 && (kp.length === 0 ? true : kp.some(p => curChar()?.q[p[0]])); };
 const locked = x => x.pre.length > 0 && !preDone(x);
 // усі доступні персонажу квести НПС виконані — його позначка жовта, як у звичайних НПС
 function allDone(xs) {
@@ -1154,7 +1165,7 @@ function guideModel() {
     eff.set(x.id, v); return v;
   };
   nodes.forEach(x => lv(x));
-  const blockers = x => fprev.has(x.id) ? (isDone(fprev.get(x.id)) ? [] : [[fprev.get(x.id).id, fprev.get(x.id).n]]) : x.pre.filter(a => questById.has(a[0]) && !c.q[a[0]]);
+  const blockers = x => fprev.has(x.id) ? (isDone(fprev.get(x.id)) ? [] : [[fprev.get(x.id).id, fprev.get(x.id).n]]) : (x.pre.some(a => c.q[a[0]]) ? [] : x.pre.filter(a => questById.has(a[0]) && !c.q[a[0]]));
   const state = x => isDone(x) ? 'done' : blockers(x).length ? 'lock' : (eff.get(x.id) ?? x.l) > lvl ? 'high' : 'ok';
   // корені без НПС-видавця й без батька — службові/автоматичні квести (титули, частини ланцюгів поза сайтом): у гайді не показуємо
   const roots = nodes.filter(x => !parent.has(x.id) && x.l >= 1 && (x.g || x.src));
