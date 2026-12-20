@@ -469,7 +469,26 @@ const isTitleDone = (c, s) => !!curChar()?.t[c + '.' + s];
 const okForMe = (x, m) => (m.cls === '' || !x.cl.length || x.cl.includes(+m.cls)) && (!m.sex || !x.sx || x.sx === +m.sex);
 const raceOk = (x, m) => m.cls === '' || !x.rc.length || x.rc.some(r => RACE_CLS[r].includes(+m.cls));
 // Рай і Пекло взаємовиключні: квести локації Раю (a21) — лише «просвітленим», Пекла (a22) — лише з культивацією Пекла. Невідома культивація (undefined) не блокує.
-const cultOk = (x, m) => m.cult === undefined || (x.mp !== 'a21' || m.cult === 'heaven') && (x.mp !== 'a22' || m.cult === 'hell');
+// Сторона квесту береться від ланцюга: якщо всі його передумови в одній стороні — вона; інакше — за локацією видавця. Приклад: «Фатальне місто» видає NPC Раю,
+// але ланцюг починається в Пеклі («І Наньпін»), тож Райському персонажу він недоступний.
+const SIDE = new Map();
+function computeSides() {
+  SIDE.clear(); const memo = new Map();
+  const own = q => q.mp === 'a21' ? 'heaven' : q.mp === 'a22' ? 'hell' : null;
+  const side = (id, seen) => {
+    if (memo.has(id)) return memo.get(id);
+    const q = questById.get(id); if (!q || seen.has(id)) return null;
+    seen.add(id);
+    const pres = q.pre.map(a => a[0]).filter(i => questById.has(i));
+    let r = null;
+    if (pres.length) { const ss = new Set(pres.map(i => side(i, seen))); if (ss.size === 1 && !ss.has(null)) r = [...ss][0]; }
+    seen.delete(id);
+    if (!r) r = own(q);
+    memo.set(id, r); return r;
+  };
+  for (const q of D.quests) { const r = side(q.id, new Set()); if (r) SIDE.set(q.id, r); }
+}
+const cultOk = (x, m) => m.cult === undefined || !SIDE.has(x.id) || SIDE.get(x.id) === m.cult;
 const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
 // номери статусу з гри (поле «Статус» у вікні «Персонаж»); відомі значення: 4, 20, 21, 30
 const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21: 'Просвітлений', 30: 'Демон'};
@@ -1678,6 +1697,7 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
     TREES = t; if (sel && sel.kind === 'guide') guideView(); else if (sel) select(sel.kind, sel.id, false);
   }).catch(() => {});
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
+  computeSides();
   // службові завдання: зараховуються самі при створенні персонажа (у лічильнику виконаних)
   const autoFor = cls => [...D.auto.all, ...(D.auto.cls[cls] || [])];
   for (const [id, n] of D.auto.all) QK.set(id, {id, n, cl: [], sx: 0, rc: []});
