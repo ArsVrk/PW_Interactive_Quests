@@ -503,7 +503,8 @@ function effL(x, seen = new Set()) {
 // назва квесту в кольорі з шаблону гри (^RRGGBB); у світлій темі колір затемнюється для читабельності
 const qn = x => x.cc ? `<span class="qcol" style="--qc:#${x.cc}">${esc(x.n)}</span>` : esc(x.n);
 const tooHigh = x => { const c = curChar(); return !!c && !isDone(x) && effL(x) > (c.lvl || 105); };
-const availX = x => canMark(x, me) && !tooHigh(x) && !(curChar() && !isDone(x) && locked(x));      // відкриється лише після попереднього квесту
+const tooLow = x => { const c = curChar(); return !!c && !isDone(x) && x.lx > 0 && (c.lvl || 105) > x.lx; };      // версія квесту для нижчих рівнів
+const availX = x => canMark(x, me) && !tooHigh(x) && !tooLow(x) && !(curChar() && !isDone(x) && locked(x));      // відкриється лише після попереднього квесту
 const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
 // номери статусу з гри (поле «Статус» у вікні «Персонаж»); відомі значення: 4, 20, 21, 30
 const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21: 'Просвітлений', 30: 'Демон'};
@@ -775,10 +776,10 @@ function qItem(x) {
   const nx = x.then.map(id => D.quests.find(q => q.id === id)).filter(Boolean);
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
   const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
-  const ck = !!curChar(), hi = ck && tooHigh(x), lockR = ck && (!canMark(x, me) || hi);
-  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl"${!x.l && effL(x) ? ' title="Свого рівня нема: рівень попередніх квестів ланцюга"' : ''}>${x.l || (effL(x) ? '≈' + effL(x) : 0)}</span><div><div class="qn">${qn(x)}</div>` +
+  const ck = !!curChar(), hi = ck && tooHigh(x), lo = ck && tooLow(x), lockR = ck && (!canMark(x, me) || hi || lo);
+  return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${lo && canMark(x, me) ? 'Квест для рівнів ' + x.l + '–' + x.lx + ', персонаж вищий' : hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl"${!x.l && effL(x) ? ' title="Свого рівня нема: рівень попередніх квестів ланцюга"' : ''}>${x.l || (effL(x) ? '≈' + effL(x) : 0)}</span><div><div class="qn">${qn(x)}</div>` +
     `<div class="qm">${pinBtn(x)}${esc(x.c)} · ${who}${x.gp && !x.src ? ' ' + btnXY(x.gp) : ''}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
-    (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') +
+    (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') + (lo ? `<span class="bd hi">лише рівні ${x.l}–${x.lx}</span>` : '') +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
     (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
     (x.pre.length && !preDone(x) && !isDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
@@ -988,12 +989,12 @@ function mobTip(key) {
   const m = mobs.get(key); if (!m) return '';
   const qs = m.qs.filter(x => !isTitleQ(x)).sort((a, b) => a.l - b.l);
   return `<b>${m.mine ? '⛏ ' : ''}${esc(m.name)}</b>${m.level ? ` <span class="dim">· рів. ${m.level}</span>` : ''}` +
-    (qs.length ? '<br>' + qs.slice(0, 4).map(x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : '•'} ${x.l} · ${esc(x.n)}</span>`).join('<br>') + (qs.length > 4 ? `<br><span class="dim">…ще ${qs.length - 4}</span>` : '') : '') +
+    (qs.length ? '<br>' + qs.slice(0, 4).map(x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : '•'} ${x.l} · ${qn(x)}</span>`).join('<br>') + (qs.length > 4 ? `<br><span class="dim">…ще ${qs.length - 4}</span>` : '') : '') +
     (m.steps.length ? `<br><span class="dim">🏆 у ${m.steps.length} кроках титулів</span>` : '') +
     (!qs.length && !m.steps.length ? '<br><span class="dim">квестів немає</span>' : '');
 }
 function npcTip(n, xs) {
-  const line = x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : locked(x) ? '🔒' : '•'} ${x.l} · ${esc(x.n)}</span>`;
+  const line = x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : locked(x) ? '🔒' : '•'} ${x.l} · ${qn(x)}</span>`;
   const sorted = xs.slice().sort((a, b) => isDone(a) - isDone(b) || locked(a) - locked(b) || a.l - b.l);
   return `<b>${esc(n.name)}</b>` + (xs.length ? '<br>' + sorted.slice(0, 14).map(line).join('<br>') + (xs.length > 14 ? `<br><span class="dim">…ще ${xs.length - 14}</span>` : '') : '');
 }
@@ -1022,8 +1023,22 @@ function drawMarks(qs, cs) {
       drawn.push(n.pos);
       const hot = sel && sel.kind === 'n' && sel.id === n.key;
       L.marker(toLL(n.pos), {icon: icon('mk g tr' + (hot ? ' hot' : '') + (allDone(xs) ? ' dn' : '') + (n.gray ? ' gr' : ''), `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: hot ? 1000 : 0}).addTo(marks)
-        .bindTooltip(() => `<b>${esc(n.name)}</b><br><span class="dim">Здати тут:</span><br>` + xs.slice(0, 14).map(x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : '↩'} ${x.l} · ${esc(x.n)}</span>`).join('<br>') + (xs.length > 14 ? `<br><span class="dim">…ще ${xs.length - 14}</span>` : ''), {direction: 'bottom', offset: [0, 8]})
+        .bindTooltip(() => `<b>${esc(n.name)}</b><br><span class="dim">Здати тут:</span><br>` + xs.slice(0, 14).map(x => `<span class="tq${isDone(x) ? ' done' : ''}">${isDone(x) ? '✓' : '↩'} ${x.l} · ${qn(x)}</span>`).join('<br>') + (xs.length > 14 ? `<br><span class="dim">…ще ${xs.length - 14}</span>` : ''), {direction: 'bottom', offset: [0, 8]})
         .on('click', () => select('n', n.key, true));
+    }
+    // сторінка NPC: його сусіди з ланцюгів квестів (розмови, здача підквестів і самого квесту) — рожеві точки з іменем
+    if (sel && sel.kind === 'n') {
+      const need = new Map();      // id NPC → квести, де він потрібен
+      const add = (id, x) => { const k = String(id); if (!id || k === sel.id) return; if (!need.has(k)) need.set(k, new Set()); need.get(k).add(x); };
+      const walk = (n, x) => { if (n.a) add(n.a[0], x); for (const c of n.c || []) walk(c, x); };
+      for (const x of qs) { if (x.ar) add(x.ar[0], x); for (const t of x.tk || []) add(t[0], x); if (TREES[x.id]) walk(TREES[x.id], x); }
+      for (const [k, xs] of need) {
+        const n = npcs.get(k); if (!n || (n.mp || '') !== curMap || drawn.some(p => p[0] === n.pos[0] && p[1] === n.pos[1])) continue;
+        drawn.push(n.pos);
+        L.marker(toLL(n.pos), {icon: icon('mk g tr', `<span class="nn">${esc(n.name)}</span>`), zIndexOffset: 400}).addTo(marks)
+          .bindTooltip(() => `<b>${esc(n.name)}</b><br><span class="dim">Потрібен у квестах:</span><br>` + [...xs].slice(0, 10).map(x => `<span class="tq">${qn(x)}</span>`).join('<br>'), {direction: 'bottom', offset: [0, 8]})
+          .on('click', () => select('n', n.key, true));
+      }
     }
   } else {
     const KIND = {go: ['куди долетіти', '🚩'], tp: ['телепорт у цю точку', '🌀'], start: ['де брати виклик', '📍'], npc: ['NPC', '']};
@@ -1139,6 +1154,7 @@ function guideModel() {
     const keep = all.filter(x => !x.pre.some(a => questById.has(a[0]) && !ids.has(a[0])));
     again = keep.length !== all.length; all = keep;
   }
+  all = all.filter(x => !(x.lx && lvl > x.lx && !isDone(x)));      // версії квестів для нижчих рівнів
   all = all.filter(x => !(x.k === false && (/осен/i.test(x.n) || x.i.some(i => /осен/i.test(i[0])))));   // свято Середини осені
   const funcs = all.filter(isFunc);
   const nodes = all.filter(x => !isFunc(x));
