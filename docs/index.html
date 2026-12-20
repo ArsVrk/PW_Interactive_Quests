@@ -42,6 +42,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .pfill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#c98a1b,#f2c14e)}
 .pbar .mt{position:absolute;top:-3px;width:2px;height:18px;background:var(--mute);opacity:.6}.pbar .mt.ok{background:#fff;opacity:.9}
 .pbar .mt span{position:absolute;top:19px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--mute);white-space:nowrap}
+.rwt{border-collapse:collapse;margin:6px 0;font-size:12.5px}.rwt td,.rwt th{padding:2px 10px 2px 0;text-align:left;font-weight:400}.rwt th{color:var(--mute)}.rwt tr.tk{opacity:.5}.rwt tr.rd td:first-child{color:var(--acc);font-weight:700}details.pn summary{cursor:pointer;color:var(--ink)}
 .prog .pn{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.35}.prog .pn b{color:var(--ink)}
 .prog.compact{padding-bottom:20px}
 .bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
@@ -453,7 +454,7 @@ function questsRaw() {
   if (sel.kind === 'm') return mobs.get(sel.id).qs;
   if (sel.kind === 'n') return npcs.get(sel.id).given;
   if (sel.kind === 'map') return D.quests.filter(x => x.mp === sel.id);
-  if (sel.kind === 'out') return D.quests.filter(x => x.r == null && !x.mp);
+  if (sel.kind === 'out') return D.quests.filter(x => x.r == null && !x.mp && x.c !== 'Функційні');      // функційні квести не мають місця: лише NPC, гайд і пошук
   if (sel.kind === 'r') return D.quests.filter(x => x.r === sel.id);
   return D.quests.filter(x => x.z === sel.id);
 }
@@ -1181,9 +1182,9 @@ let guideTab = 'avail';
 const gbandKey = l => l < 5 ? 1 : Math.floor(l / 5) * 5;
 const gband = k => k === 1 ? 'Рівні 1–4' : `Рівні ${k}–${k + 4}`;
 // функційні квести (розширення складу / гардероба / клітки вихованців / сумок тощо): окремо, але кожен рахується в залік
-const FUNC = /розширення (гардероб|клітки)|збільш\. сумки|^склад$|дилема банкіра|найбільш(ий|а) (інвентар|сейф|клітка)/i;
+const FUNC = /розширення (гардероб|клітки)|збільш\. сумки|^склад$|дилема банкіра|найбільш(ий|а) (інвентар|сейф|клітка)|^нагорода \d+ завдань$/i;
 const isFunc = x => FUNC.test(x.n.replace(/^\[\d+\]\s*/, ''));
-const funcKind = x => { const n = x.n.toLowerCase(); return /склад|сейф/.test(n) ? 'Склад' : /гардероб/.test(n) ? 'Гардероб' : /клітк/.test(n) ? 'Клітка вихованців' : /сумк|інвентар/.test(n) ? 'Сумки' : 'Інше'; };
+const funcKind = x => { const n = x.n.toLowerCase(); return /^нагорода \d+ завдань/.test(n) ? 'Нагорода за кількість завдань' : /склад|сейф/.test(n) ? 'Склад' : /гардероб/.test(n) ? 'Гардероб' : /клітк/.test(n) ? 'Клітка вихованців' : /сумк|інвентар/.test(n) ? 'Сумки' : 'Інше'; };
 const placeOf = x => x.mp ? D.maps[x.mp].name : x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : '';
 function guideModel() {
   const c = curChar(); if (!c) return null;
@@ -1200,10 +1201,10 @@ function guideModel() {
   const nodes = all.filter(x => !isFunc(x));
   // функційні квести йдуть серіями (склад, гардероб, сумки…): кожен наступний відкривається після попереднього; число в назві — кількість комірок
   const series = new Map();
-  for (const x of funcs) { const k = x.n.replace(/^\[\d+\]\s*/, '').replace(/\s*\d+$/, '').toLowerCase(); if (!series.has(k)) series.set(k, []); series.get(k).push(x); }
+  for (const x of funcs) { const k = x.n.replace(/^\[\d+\]\s*/, '').replace(/\d+/g, '').trim().toLowerCase(); if (!series.has(k)) series.set(k, []); series.get(k).push(x); }
   const fprev = new Map(), forder = new Map();
   for (const [sk, arr] of series) {
-    const num = x => { const m = /^\[(\d+)\]/.exec(x.n) || /(\d+)$/.exec(x.n); return m ? +m[1] : 0; };
+    const num = x => { const m = /^\[(\d+)\]/.exec(x.n) || /(\d+)\s*$/.exec(x.n) || /(\d+)/.exec(x.n); return m ? +m[1] : 0; };
     arr.sort((a, b) => num(a) - num(b) || a.id - b.id);
     arr.forEach((x, i) => forder.set(x.id, sk + '|' + String(i).padStart(3, '0')));
     for (let i = 1; i < arr.length; i++) fprev.set(arr[i].id, arr[i - 1]);
@@ -1678,13 +1679,55 @@ function progress(c) {
   const next = MILES.find(v => v > done);
   return {done, titleQ, open, locked, next, potential: done + open + locked};
 }
+// --- досвід: скільки треба до наступного рівня і що дають нагороди «Нагорода N завдань» (кожні 100)
+const fmtN = n => Math.round(n).toLocaleString('uk-UA');
+const xpNeed = l => (D.xp && D.xp[l]) || 0;
+// з рівня l (досвід x на ньому) додаємо g досвіду: який рівень вийде й скільки лишиться
+function addXp(l, x, g) {
+  while (l < 105 && xpNeed(l) && g >= xpNeed(l) - x) { g -= xpNeed(l) - x; x = 0; l++; }
+  return {l, x: x + g};
+}
+const rewardQs = () => D.quests.filter(q => /^Нагорода \d+ завдань$/.test(q.n) && q.e).map(q => ({n: +q.n.split(' ')[1], e: q.e, id: q.id})).sort((a, b) => a.n - b.n);
+function xpHtml(c) {
+  if (!D.xp || !D.xp.length) return '';
+  const lvl = Math.min(105, c.lvl || 105), xp = c.xp || 0, need = xpNeed(lvl), done = stats(c).q;
+  let out = '';
+  if (lvl >= 105) out += `<div class="pn">Максимальний рівень <b>105</b>${c.xp != null ? ' · досвід ' + fmtN(c.xp) : ''}</div>`;
+  else if (need) {
+    const left = need - xp, pc = (xp / need * 100).toFixed(1);
+    const avail = [...QK.values()].filter(x => x.e > 0 && !c.q[x.id] && !isTitleQ(x) && !/^Нагорода \d+ завдань$/.test(x.n) && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult}) && x.l <= lvl).sort((a, b) => b.e - a.e);
+    let sum = 0, n = 0; for (const x of avail) { if (sum >= left) break; sum += x.e; n++; }
+    const total = avail.reduce((s2, x) => s2 + x.e, 0);
+    out += `<div class="pn">Рівень <b>${lvl}</b>${c.xp != null ? `: досвіду ${fmtN(xp)} з ${fmtN(need)} (<b>${pc}%</b>)` : `: до наступного треба ${fmtN(need)} досвіду (поточний невідомий — імпортуйте з гри)`}. ` +
+      (total >= left ? `Найвигідніші доступні квести: <b>≈ ${n}</b> дадуть ${fmtN(sum)} — вистачить на наступний рівень.` : `Усі доступні зараз квести (${avail.length}) дадуть ${fmtN(total)} — на наступний рівень не вистачить ще ${fmtN(left - total)}.`) + `</div>`;
+  }
+  // нагороди за кожні 100 завдань: скільки досвіду і скільки рівнів дадуть, якщо закрити
+  const rw = rewardQs();
+  if (rw.length) {
+    let l = lvl, x = xp, cum = 0, rows = '', got = 0;
+    for (const r of rw) {
+      const taken = !!c.q[r.id];
+      if (!taken) { cum += r.e; }
+      const res = addXp(lvl, xp, cum);
+      rows += `<tr class="${taken ? 'tk' : r.n <= done ? 'rd' : ''}"><td>${r.n}${taken ? ' ✓' : r.n <= done ? ' ·готова' : ''}</td><td>+${fmtN(r.e)}</td><td>${taken ? '—' : '→ ' + res.l + ' рів.'}</td></tr>`;
+      if (taken) got++;
+    }
+    const all = addXp(lvl, xp, rw.filter(r => !c.q[r.id]).reduce((s2, r) => s2 + r.e, 0));
+    const fromOne = addXp(1, 0, rw.reduce((s2, r) => s2 + r.e, 0)), to1600 = addXp(1, 0, rw.filter(r => r.n <= 1600).reduce((s2, r) => s2 + r.e, 0));
+    out += `<details class="pn"><summary>Нагороди за кожні 100 завдань (${rw.length}): досвід і рівні</summary>` +
+      `<table class="rwt"><tr><th>завдань</th><th>досвід</th><th>рівень, якщо взяти всі до цієї</th></tr>${rows}</table>` +
+      `<p>Усі нагороди до ${rw[rw.length - 1].n} дадуть ще +${fmtN(rw.filter(r => !c.q[r.id]).reduce((s2, r) => s2 + r.e, 0))} досвіду: з рівня ${lvl} → <b>${all.l}</b>.</p>` +
+      `<p class="dim">Для порівняння з нуля (1 рівень): нагороди до 1600 дають ${to1600.l} рівень, усі до ${rw[rw.length - 1].n} — ${fromOne.l} рівень. Досвід самих квестів сюди не входить.</p></details>`;
+  }
+  return out;
+}
 function progressHtml(c, compact) {
   const p = progress(c), pct = v => Math.min(100, v / MAXQ * 100).toFixed(2);
   const ticks = MILES.map(v => `<i class="mt${p.done >= v ? ' ok' : ''}" style="left:${pct(v)}%" title="${v}"><span>${v % 200 === 0 || v === 500 ? v : ''}</span></i>`).join('');
   const nextTxt = p.next ? `наступна нагорода за <b>${p.next}</b>: ще <b>${p.next - p.done}</b>` : `усі нагороди до ${MAXQ} отримано${p.done > MAXQ ? `, рекорд у грі — ${RECORD}` : ''}`;
   return `<div class="prog${compact ? ' compact' : ''}"><div class="pt"><b>${p.done}</b> <small>виконаних завдань · ${nextTxt}</small></div>` +
     `<div class="pbar"><div class="pfill" style="width:${pct(p.done)}%"></div>${ticks}</div>` +
-    (compact ? '' : `<div class="pn">З них за титули: <b>${p.titleQ}</b> · звичайних квестів ще можна закрити: <b>${p.open}</b> (зараз за рівнем), <b>${p.locked}</b> (вищі рівні) · разом у лічильнику може бути ≈ <b>${p.potential}</b>${p.potential < MAXQ ? ' — до 1800 на сайті не вистачає ' + (MAXQ - p.potential) + ' (щоденні, події та ін.)' : ''}</div>`) + `</div>`;
+    xpHtml(c).replace(/^/, '') + (compact ? '' : `<div class="pn">З них за титули: <b>${p.titleQ}</b> · звичайних квестів ще можна закрити: <b>${p.open}</b> (зараз за рівнем), <b>${p.locked}</b> (вищі рівні) · разом у лічильнику може бути ≈ <b>${p.potential}</b>${p.potential < MAXQ ? ' — до 1800 на сайті не вистачає ' + (MAXQ - p.potential) + ' (щоденні, події та ін.)' : ''}</div>`) + `</div>`;
 }
 function updateChar() {
   const c = curChar();
