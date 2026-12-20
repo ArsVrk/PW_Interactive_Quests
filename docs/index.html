@@ -47,6 +47,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
 .qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
+.advice{margin:6px 0;padding:6px 10px;border-radius:var(--r1);background:color-mix(in srgb,var(--acc) 14%,transparent);border-left:3px solid var(--acc);font-size:13.5px;line-height:1.4}
 .hello{background:var(--chip);border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:4px 0 10px;font-size:15px}.hello .cact{margin-top:8px}
 .qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
 .qf input{width:62px;font:15px "PT Sans",sans-serif;padding:6px 8px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -779,7 +780,10 @@ function endHtml(x) {
   const link = t.id && npcs.has(String(t.id)) ? `<button class="qlink" data-npc="${t.id}">${esc(t.name)}</button>` : t.pos ? npcLink(t.name, t.pos) : esc(t.name);
   return `<div class="qt-end">✔ Здати: ${link}${t.pos ? ' ' + btnXY(t.pos) : ''}</div>`;
 }
-const qBody = x => { if (TREES[x.id]) return trHtml(x); const g = [goalHtml(x), x.rp && !x.mp ? `🚩 дійти до точки ${btnXY(x.rp)}` : ''].filter(Boolean).join(' + '); return `<div class="qt">${g ? `<div class="g-goal">🎯 ${g}</div>` : ''}${endHtml(x)}</div>`; };
+// порада до квесту (серія «Стародавній скарб»): [[id|назва]] → посилання на квест
+const advHtml = x => x.adv ? `<div class="advice">💡 ${esc(x.adv).replace(/\[\[(\d+)\|([^\]]*)\]\]/g, (m, id, n) => `<button class="qlink" data-goto="${id}">${n}</button>`)}</div>` : '';
+const qBody = x => advHtml(x) + qBodyCore(x);
+const qBodyCore = x => { if (TREES[x.id]) return trHtml(x); const g = [goalHtml(x), x.rp && !x.mp ? `🚩 дійти до точки ${btnXY(x.rp)}` : ''].filter(Boolean).join(' + '); return `<div class="qt">${g ? `<div class="g-goal">🎯 ${g}</div>` : ''}${endHtml(x)}</div>`; };
 function qItem(x) {
   const goal = x.m.map(m => mobGoal(x, m[0], m[1], m[2], m[7], m[4], m[5]))
     .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
