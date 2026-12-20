@@ -48,6 +48,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
 .qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
+.ch{color:var(--mute);font-style:italic;white-space:nowrap}
 .qx{display:inline-block;margin-top:2px;color:var(--acc)}
 .advice{margin:6px 0;padding:6px 10px;border-radius:var(--r1);background:color-mix(in srgb,var(--acc) 14%,transparent);border-left:3px solid var(--acc);font-size:13.5px;line-height:1.4}
 .hello{background:var(--chip);border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:4px 0 10px;font-size:15px}.hello .cact{margin-top:8px}
@@ -716,17 +717,18 @@ const mineKey = (x, t) => t[4] ? `mine:${x.mp ? x.mp + ':' : ''}${t[4]}` : '';
 const mineFrom = (x, t) => { const k = mineKey(x, t) || MINE_BY_ITEM.get(t[0]); return k && mobs.has(k) ? ` ← <button class="qlink" data-mob="${esc(k)}">⛏ ${esc(mobs.get(k).name)}</button>` : ''; };
 const MINE_BY_ITEM = new Map();
 const lvTxt = l => l ? ` (рів. ${l})` : '';
-function mobGoal(x, name, level, kill, dropName, dropNeed, xy) {
+const chTxt = (p, need) => p == null ? '' : ` <span class="ch" title="Шанс випадіння предмета з кожного вбитого моба${p < 1 && need ? `; у середньому доведеться вбити ≈ ${Math.ceil(need / p)}` : ''}">(шанс ${+(p * 100).toFixed(1)}%)</span>`;
+function mobGoal(x, name, level, kill, dropName, dropNeed, xy, prob) {
   const b = `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + name + '|' + level)}">${esc(name)}</button>${lvTxt(level)}`;
   const parts = [];
   if (kill) parts.push(`вбити ${b} ×${kill}`);
-  if (dropName) parts.push(`добути ${esc(dropName)} ×${dropNeed || 1} ← ${kill ? esc(name) : b}`);
+  if (dropName) parts.push(`добути ${esc(dropName)} ×${dropNeed || 1}${chTxt(prob, dropNeed || 1)} ← ${kill ? esc(name) : b}`);
   if (!parts.length) parts.push(`вбити ${b}`);
   return parts.join(', ') + (xy ? ' ' + btnXY(xy) : '');
 }
 // ціль квесту: порядок підквестів береться з прапорців шаблону — «вибрати один» (або) чи «по черзі» (→)
 function goalHtml(x) {
-  const siteM = x.m.map(g => mobGoal(x, g[0], g[1], g[2], g[7], g[4]));
+  const siteM = x.m.map(g => mobGoal(x, g[0], g[1], g[2], g[7], g[4], null, g[8]));
   // моби без лічильника вбивств + предмети: треба набрати предмети, вбиваючи цих мобів (а не вбити по черзі)
   const mobsOnly = m => m.length && m.every(g => !g[2] && !g[3]);
   const farm = (m, i) => `добути ${i.map(t => `${esc(t[0])} ×${t[1]}`).join(' + ')} (вбиваючи: ${m.map(g => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + g[0] + '|' + g[1])}">${esc(g[0])}</button>${lvTxt(g[1])}`).join(', ')})`;
@@ -753,9 +755,9 @@ function trGoals(x, gl) {
     if (g[0] === 'i') return `зібрати ${esc(g[1])} ×${g[2]}${mineFrom(x, [g[1]])}`;
     if (g[0] === 'h') return `віднести ${esc(g[1])} ×${g[2]} (зібране раніше)`;
     if (g[0] === 'p') return `🚩 дійти до точки ${btnXY([g[1], g[2]])}`;
-    const [, n, l, kill, dn, need] = g, p = [];
+    const [, n, l, kill, dn, need, prob] = g, p = [];
     if (kill) p.push(`вбити ${mob(n, l)} ×${kill}`);
-    if (dn) p.push(`добути ${esc(dn)} ×${need || 1} ← ${kill ? esc(n) : mob(n, l)}`);
+    if (dn) p.push(`добути ${esc(dn)} ×${need || 1}${chTxt(prob, need || 1)} ← ${kill ? esc(n) : mob(n, l)}`);
     return p.length ? p.join(', ') : `вбити ${mob(n, l)}`;
   }).join(' + ');
 }
@@ -788,7 +790,7 @@ const advHtml = x => x.adv ? `<div class="advice">💡 ${esc(x.adv).replace(/\[\
 const qBody = x => advHtml(x) + qBodyCore(x);
 const qBodyCore = x => { if (TREES[x.id]) return trHtml(x); const g = [goalHtml(x), x.rp && !x.mp ? `🚩 дійти до точки ${btnXY(x.rp)}` : ''].filter(Boolean).join(' + '); return `<div class="qt">${g ? `<div class="g-goal">🎯 ${g}</div>` : ''}${endHtml(x)}</div>`; };
 function qItem(x) {
-  const goal = x.m.map(m => mobGoal(x, m[0], m[1], m[2], m[7], m[4], m[5]))
+  const goal = x.m.map(m => mobGoal(x, m[0], m[1], m[2], m[7], m[4], m[5], m[8]))
     .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
   const nx = x.then.map(id => D.quests.find(q => q.id === id)).filter(Boolean);
   const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
@@ -1094,7 +1096,7 @@ function openQuest(id, pan) {
     for (const p of sp) {
       pts.push(p);
       // така сама картка й клік, як у звичайної точки моба; зверху — скільки треба для цього квесту
-      const need = m[2] ? ` вбити ×${m[2]}` : m[3] && m[4] ? ` добути ${esc(m[7] || 'предмет')} ×${m[4]}` : '';
+      const need = m[2] ? ` вбити ×${m[2]}` : m[3] && m[4] ? ` добути ${esc(m[7] || 'предмет')} ×${m[4]}${m[8] != null ? ' (шанс ' + +(m[8] * 100).toFixed(1) + '%)' : ''}` : '';
       L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
         .bindTooltip(() => (mobTip(mkey) || `<b>${esc(m[0])}</b>${lvTxt(m[1])}`) + `<br><span class="qx">🎯 цей квест:${need || ' ціль'}</span>`, {direction: 'top', offset: [0, -4]})
         .on('click', () => { if (mobs.has(mkey)) select('m', mkey, true); });
