@@ -47,6 +47,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
 .qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
+.qx{display:inline-block;margin-top:2px;color:var(--acc)}
 .advice{margin:6px 0;padding:6px 10px;border-radius:var(--r1);background:color-mix(in srgb,var(--acc) 14%,transparent);border-left:3px solid var(--acc);font-size:13.5px;line-height:1.4}
 .hello{background:var(--chip);border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:4px 0 10px;font-size:15px}.hello .cact{margin-top:8px}
 .qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
@@ -749,6 +750,7 @@ function trGoals(x, gl) {
   const mob = (n, l) => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + n + '|' + l)}">${esc(n)}</button>${lvTxt(l)}`;
   return gl.map(g => {
     if (g[0] === 'i') return `зібрати ${esc(g[1])} ×${g[2]}${mineFrom(x, [g[1]])}`;
+    if (g[0] === 'h') return `віднести ${esc(g[1])} ×${g[2]} (зібране раніше)`;
     if (g[0] === 'p') return `🚩 дійти до точки ${btnXY([g[1], g[2]])}`;
     const [, n, l, kill, dn, need] = g, p = [];
     if (kill) p.push(`вбити ${mob(n, l)} ×${kill}`);
@@ -974,7 +976,7 @@ function select(kind, id, focus, fromBack = false) {
       .bindTooltip(() => mobTip(id), {direction: 'top', offset: [0, -4]});
     selMob.push([dot, halo]);
   }
-  syncHash();
+  syncHash(); frontQ();
   if (focus && kind === 'm') {
     const pts = mobs.get(id).pts;
     if (pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
@@ -1086,19 +1088,30 @@ function openQuest(id, pan) {
   if (!pan) li.scrollIntoView({block: 'center', behavior: 'smooth'});
   const x = D.quests.find(q => q.id === id), pts = [];
   for (const m of x.m) {   // усі точки появи моба (якщо їх нема — одна точка, куди веде автошлях)
-    const sp = m[6] && m[6].length ? m[6] : m[5] ? [m[5]] : [];
+    const mkey = `${curMap ? curMap + ':' : ''}${m[0]}|${m[1] || 0}`;
+    const sp = mobs.has(mkey) && mobs.get(mkey).pts.length ? mobs.get(mkey).pts : m[6] && m[6].length ? m[6] : m[5] ? [m[5]] : [];      // усі відомі точки цього моба
     for (const p of sp) {
       pts.push(p);
+      // така сама картка й клік, як у звичайної точки моба; зверху — скільки треба для цього квесту
+      const need = m[2] ? ` вбити ×${m[2]}` : m[3] && m[4] ? ` добути ${esc(m[7] || 'предмет')} ×${m[4]}` : '';
       L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
-        .bindTooltip(`${esc(m[0])}${lvTxt(m[1])}${m[2] ? ' ×' + m[2] : ''}`, {direction: 'top', offset: [0, -4]});
+        .bindTooltip(() => (mobTip(mkey) || `<b>${esc(m[0])}</b>${lvTxt(m[1])}`) + `<br><span class="qx">🎯 цей квест:${need || ' ціль'}</span>`, {direction: 'top', offset: [0, -4]})
+        .on('click', () => { if (mobs.has(mkey)) select('m', mkey, true); });
     }
   }
-  for (const i of x.i) {   // місця збору: усі точки шахти / трави (якщо їх нема — одна точка автошляху)
-    const sp = i[3] && i[3].length ? i[3] : i[2] ? [i[2]] : [];
+  // скільки збирати за підквестами: «×3 + ×3» замість сумарного ×6, коли у дереві кілька цілей на той самий предмет
+  const itemParts = new Map();
+  const walkI = n => { for (const g of n.g || []) if (g[0] === 'i') { if (!itemParts.has(g[1])) itemParts.set(g[1], []); itemParts.get(g[1]).push(g[2]); } (n.c || []).forEach(walkI); };
+  if (TREES[x.id]) walkI(TREES[x.id]);
+  for (const i of x.i) {   // місця збору: усі точки шахти / трави (якщо їх нема — одна точка автошляху); клік відкриває сторінку шахти
+    const parts = itemParts.get(i[0]), mk = mineKey(x, i) || MINE_BY_ITEM.get(i[0]);
+    const sp = mk && mobs.has(mk) && mobs.get(mk).pts.length ? mobs.get(mk).pts : i[3] && i[3].length ? i[3] : i[2] ? [i[2]] : [];      // усі точки шахти, а не лише знайдені для квесту
+    const cnt = parts && parts.length > 1 ? `×${parts.join(' + ×')}` : `×${parts ? parts[0] : i[1]}`;      // за деревом підквестів (здача зібраного не рахується)
     for (const p of sp) {
       pts.push(p);
-      L.circleMarker(toLL(p), {radius: 5, color: '#0d2a14', weight: 1.5, fillColor: '#6fe08a', fillOpacity: 1}).addTo(qMarks)
-        .bindTooltip(`Збір: ${esc(i[0])} ×${i[1]}`, {direction: 'top', offset: [0, -4]});
+      const m = L.circleMarker(toLL(p), {radius: 6, color: '#0d2a14', weight: 2, fillColor: '#6fe08a', fillOpacity: 1}).addTo(qMarks)
+        .bindTooltip(() => (mk && mobTip(mk) || `<b>⛏ ${esc(i[5] || 'Збір')}</b>`) + `<br><span class="qx">🎯 цей квест: ${esc(i[0])} ${cnt}</span>`, {direction: 'top', offset: [0, -4]});
+      if (mk && mobs.has(mk)) m.on('click', () => select('m', mk, true));
     }
   }
   // цілі «дійти до місця» (у самого квеста й у підквестах) — прапорці з пунктирним колом; НПС з дерева підквестів — рожеві позначки
@@ -1122,6 +1135,7 @@ function openQuest(id, pan) {
   }
   if (x.ap) { pts.push(x.ap); L.marker(toLL(x.ap), {icon: icon('mk aw', '✓'), zIndexOffset: 900}).addTo(qMarks).bindTooltip(`Здати: ${esc(x.a)}`, {direction: 'top'}); }
   if (x.gp) pts.push(x.gp);
+  frontQ();
   if (pan && pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.3), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5});
 }
 function gotoTitle(key) {   // з пошуку: відкрити крок титулу в його регіоні, вкладка «Титули»
@@ -1351,7 +1365,12 @@ $('#list').addEventListener('click', e => {
     if (e.target.checked) c.q[id] = 1; else delete c.q[id];
     li.classList.toggle('done', e.target.checked); saveStore(); updateChar();
     if (sel && sel.kind === 'guide') { const sc = $('#list').scrollTop; guideView(); $('#list').scrollTop = sc; return; }
-    if (sel) { marks.clearLayers(); drawMarks(questsSel(), chainsSel()); }
+    if (sel) {   // виконання відкриває наступні квести й змінює порядок: перебудовуємо список, зберігаючи прокрутку й відкритий квест
+      const sc = $('#list').scrollTop, was = curQuest;
+      marks.clearLayers(); rerenderQuests();
+      if (was) document.querySelector(`.qs>li[data-q="${was}"]`)?.classList.add('on');
+      $('#list').scrollTop = sc;
+    }
     return;
   }
   if (c && e.target.classList.contains('sdone')) {
@@ -1495,6 +1514,9 @@ function syncMineLayer() {
   }
 }
 map.on('moveend', syncMineLayer);
+// точки квесту й вибраного моба завжди над фоновими точками, інакше фонова точка перекриває їх і ловить наведення та клік
+const frontQ = () => qMarks.eachLayer(l => l.bringToFront && l.bringToFront());
+map.on('moveend', frontQ);
 
 // основа локації: мальована «мапа гри» (звичайна) зверху мінімапи або лише мінімапа
 let baseMode = 'game';
@@ -1756,6 +1778,8 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   buildLinks();
   buildNpcDots(); refreshNpcDots();
   fetch('trees.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {}).then(t => {      // дерева підквестів підвантажуємо після основних даних
+    // підквест із NPC здачі, що просить ті самі предмети, які вже збирали раніше в цьому квесті, — це здача зібраного («Доставка»), а не нове збирання
+    for (const r of Object.values(t)) { const got = new Set(); (function w(n) { for (const g of n.g || []) if (g[0] === 'i') { if (n.a && got.has(g[1])) g[0] = 'h'; else got.add(g[1]); } (n.c || []).forEach(w); })(r); }
     TREES = t; if (sel && sel.kind === 'guide') guideView(); else if (sel) select(sel.kind, sel.id, false);
   }).catch(() => {});
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
