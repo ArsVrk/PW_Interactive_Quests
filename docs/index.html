@@ -46,7 +46,8 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .prog .pn{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.35}.prog .pn b{color:var(--ink)}
 .prog.compact{padding-bottom:20px}
 .bd.hi{background:var(--acc);color:light-dark(#fff,#1a1209)}
-.qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.lv.dimh,.sep.dimh{color:var(--mute);font-weight:400;margin-top:14px}
+.qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.reg.alldone{opacity:.75}.reg .ok{color:#3ECF8E;font-weight:700}
+.lv.dimh,.sep.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
 .ch{color:var(--mute);font-style:italic;white-space:nowrap}
 .qx{display:inline-block;margin-top:2px;color:var(--acc)}
@@ -666,9 +667,10 @@ function listView(q = '', fromBack = false) {
       || D.quests.some(x => x.r === p.id && (x.n + ' ' + x.g).toLowerCase().includes(q))
       || D.chains.some(c => c.region === p.id && (c.name.toLowerCase().includes(q) || c.steps.some(s => (s.game + ' ' + s.guide).toLowerCase().includes(q))));
   };
-  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && !isTitleQ(x) && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
+  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && !isTitleQ(x) && !x.src && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
     const ts = D.chains.filter(c => c.region === p.id).flatMap(c => c.steps.filter(st => st.has_title).map(st => [c.n, st.k])), tn = ts.length, td = curChar() ? ts.filter(([n, k]) => isTitleDone(n, k)).length : 0;
-    return `<button class="reg" data-r="${p.id}"><b>${esc(p.name)}</b><small>${curChar() ? nd + '/' : ''}${nq} зав.${tn ? ` · ${curChar() ? td + '/' : ''}${tn} тит.` : ''}</small></button>`; };
+    const all = curChar() && nq > 0 && nd === nq;      // усі завдання регіону виконані
+    return `<button class="reg${all ? ' alldone' : ''}" data-r="${p.id}"><b>${all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : ''}${esc(p.name)}</b><small>${curChar() ? nd + '/' : ''}${nq} зав.${tn ? ` · ${curChar() ? td + '/' : ''}${tn} тит.` : ''}</small></button>`; };
   const rs = D.regions.filter(hit);
   const gm = r => GAME_ORDER[r.properties.name] ?? 1000 + r.properties.id;     // номер на мапі гри
   const all = [...rs].sort((x, y) => gm(x) - gm(y));
@@ -818,19 +820,21 @@ function qItem(x) {
     (nx.length ? `<p>↳ далі: ${nx.map(n => go(n.id, n.n) + ` (${n.l})`).join(', ')}</p>` : '') + `</div></li>`;
 }
 // фільтри над списком квестів: рівень від–до, лише невиконані, лише доступні мені (клас/раса/стать/рівень)
-let QF = {from: '', to: '', todo: false, mine: false};
-try { Object.assign(QF, JSON.parse(localStorage.getItem('pw-qf') || '{}')); } catch (e) {}
-const qfOn = () => QF.from !== '' || QF.to !== '' || QF.todo || QF.mine;
+let QF = {from: '', to: ''};
+try { const j = JSON.parse(localStorage.getItem('pw-qf') || '{}'); QF.from = j.from ?? ''; QF.to = j.to ?? ''; } catch (e) {}
+let QMODE = 'avail';      // з персонажем: «avail» — доступні зараз (не виконані й можна взяти), «done» — виконані
+const modePass = x => QMODE === 'done' ? isDone(x) : !isDone(x) && availX(x);
+const qfOn = () => QF.from !== '' || QF.to !== '' || (!!curChar() && QMODE !== 'avail');
 function qFilter(list) {
-  if (!qfOn()) return list;
   const c = curChar(), f = QF.from === '' ? -1 : +QF.from, t = QF.to === '' ? 999 : +QF.to;
-  return list.filter(x => x.l >= f && x.l <= t && (!QF.todo || !isDone(x)) && (!QF.mine || !c || (canMark(x, me) && x.l <= (c.lvl || 105))));
+  return list.filter(x => x.l >= f && x.l <= t && (!c || modePass(x)));
 }
+const modeCount = qs => curChar() ? qs.filter(modePass).length : qs.length;
 function qfHtml() {
   const c = curChar();
   return `<div class="qf"><span>Рівень</span><input type="number" id="qfFrom" min="0" max="105" placeholder="від" value="${QF.from}" inputmode="numeric"><span>–</span><input type="number" id="qfTo" min="0" max="105" placeholder="до" value="${QF.to}" inputmode="numeric">` +
-    `<button type="button" class="chipb${QF.todo ? ' on' : ''}" data-qf="todo"${c ? '' : ' disabled title="Створіть персонажа"'}>Не виконані</button>` +
-    `<button type="button" class="chipb${QF.mine ? ' on' : ''}" data-qf="mine"${c ? '' : ' disabled title="Створіть персонажа"'}>Мені доступні</button>` +
+    `<button type="button" class="chipb${QMODE === 'avail' ? ' on' : ''}" data-qf="avail"${c ? '' : ' disabled title="Створіть персонажа"'}>Доступні</button>` +
+    `<button type="button" class="chipb${QMODE === 'done' ? ' on' : ''}" data-qf="done"${c ? '' : ' disabled title="Створіть персонажа"'}>Виконані</button>` +
     `<button type="button" class="chipb" data-qf="reset" ${qfOn() ? '' : 'hidden'}>Скинути</button><span class="qfc" id="qfcnt" aria-live="polite"></span></div>`;
 }
 function rerenderQuests() {
@@ -839,12 +843,17 @@ function rerenderQuests() {
   $('#tab').innerHTML = questsTab(qs) + turnHtml();
   const n = $('#qfcnt'); if (n) n.textContent = qfOn() ? `показано ${f.length} з ${qs.length}` : '';
   const r = $('[data-qf="reset"]'); if (r) r.hidden = !qfOn();
+  const tq = $('.tabs [data-t="q"]'); if (tq) tq.textContent = `Завдання (${modeCount(qs)})`;
   drawMarks(f, chainsSel());
 }
 function questsTab(list) {
   const total = list.length; list = qFilter(list);
   const nItem = questsAll().filter(x => x.src).length;
   const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Квести з предметів (${nItem}) — «Оригінал», «Оракул» тощо: предмет падає з мобів рідко</label>` : '';
+  if (!list.length && total && curChar() && !(QF.from !== '' || QF.to !== '')) {
+    const c = curChar(), done = questsAll().filter(isDone).length, na = questsAll().filter(x => !isDone(x) && !availX(x)).length;
+    return opt + (QMODE === 'avail' ? `<p class="empty">Доступних завдань немає.${done ? ` Виконано: ${done}.` : ''}${na ? ` Ще ${na} недоступні зараз (рівень, клас, стать, культивація чи попередній квест) — вони з’являться, коли стануть доступні.` : ''}</p>` : '<p class="empty">Виконаних завдань тут ще немає.</p>');
+  }
   if (!list.length && total) return opt + '<p class="empty">За цими фільтрами квестів нема. Натисніть «Скинути».</p>';
   if (!list.length) return opt + `<p class="empty">${sel && sel.kind === 'm' ? (sel.id && String(sel.id).startsWith('mine:') ? 'Завдань, де треба цю шахту, немає.' : 'Завдань із цим мобом немає.') : sel && sel.kind === 'n' ? 'Квестів у цього НПС немає.' : 'Завдань 20–105 рівня тут немає.'}</p>`;
   const out = [opt]; let band = null;
@@ -938,11 +947,8 @@ const npcListHtml = f => {
 };
 function turnHtml() {   // у картці НПС: квести, які тут здають, але видають в іншого
   if (!sel || sel.kind !== 'n') return '';
-  const t = npcs.get(sel.id).turn.filter(x => okFor(x) && (showItem || !x.src));
-  if (!t.length) return '';
-  const bad = curChar() ? t.filter(x => !availX(x)) : [], ok = t.filter(x => !bad.includes(x));      // недоступні персонажу — тьмяно, внизу, як у списку квестів
-  return (ok.length ? `<p class="sep">Здати тут (${ok.length})</p><ul class="qs">${ok.map(qItem).join('')}</ul>` : '') +
-    (bad.length ? `<p class="sep dimh">Здати тут, але недоступні персонажу (${bad.length})</p><ul class="qs dim">${bad.map(qItem).join('')}</ul>` : '');
+  const t = npcs.get(sel.id).turn.filter(x => okFor(x) && (showItem || !x.src) && (!curChar() || modePass(x)));      // ті самі «Доступні» / «Виконані», що й у списку
+  return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
 }
 function select(kind, id, focus, fromBack = false) {
   curQuest = 0; curStep = '';
@@ -976,7 +982,7 @@ function select(kind, id, focus, fromBack = false) {
   }
   const backTxt = '← ' + viewName(navStack.length ? navStack[navStack.length - 1] : {t: 'list', q: ''});
   $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
-    `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${curChar() ? qs.filter(availX).length : qs.length})</button>` +
+    `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${modeCount(qs)})</button>` +
     `<button role="tab" aria-selected="${tab === 't'}" data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.reduce((n, c) => n + c.steps.filter(st => st.has_title).length, 0)})</button></div>` +
     (tab === 'q' ? qfHtml() : '') +
     `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
@@ -1424,10 +1430,11 @@ $('#list').addEventListener('click', e => {
     return listView($('#find').value);
   }
   if (t.dataset.qf) {
-    if (t.dataset.qf === 'reset') QF = {from: '', to: '', todo: false, mine: false}; else QF[t.dataset.qf] = !QF[t.dataset.qf];
+    if (t.dataset.qf === 'reset') { QF = {from: '', to: ''}; QMODE = 'avail'; } else QMODE = t.dataset.qf;
     try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {}
     const f = $('#qfFrom'), to = $('#qfTo'); if (f) f.value = QF.from; if (to) to.value = QF.to;
-    document.querySelectorAll('.qf .chipb[data-qf="todo"],.qf .chipb[data-qf="mine"]').forEach(b => b.classList.toggle('on', !!QF[b.dataset.qf]));
+    document.querySelectorAll('.qf .chipb[data-qf="avail"],.qf .chipb[data-qf="done"]').forEach(b => b.classList.toggle('on', b.dataset.qf === QMODE));
+    const rb = $('[data-qf="reset"]'); if (rb) rb.hidden = !qfOn();
     return rerenderQuests();
   }
   if (t.id === 'back') return goBack();
