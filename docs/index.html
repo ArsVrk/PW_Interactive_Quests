@@ -23,7 +23,8 @@ body.closed aside{transform:translateX(calc(100% + 24px));opacity:0;pointer-even
 #tog{position:fixed;z-index:1001;top:72px;right:12px;width:44px;height:44px;border-radius:var(--r2);border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:22px;cursor:pointer;box-shadow:0 4px 16px #0008;display:none}
 body.closed #tog{display:block}
 #hide{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
-#hide:hover,#copylink:hover{background:var(--chip)}
+#hide:hover,#copylink:hover,#desel:hover{background:var(--chip)}
+#desel{position:absolute;top:10px;right:52px;width:36px;height:36px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--mute);font-size:18px;cursor:pointer;line-height:1}#desel[hidden]{display:none}
 .reg:focus-visible,.qs .qn button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px;background:var(--chip)}
 .pin{border:0;background:none;cursor:pointer;font-size:14px;padding:0 4px;opacity:.35;filter:grayscale(1)}.pin:hover{opacity:.8}.pin.on{opacity:1;filter:none}
 .mk.rt{width:22px;height:22px;background:#b57cff;border-color:#fff;color:#1a0a33;box-shadow:0 0 0 2px #2a104d}.mk.rt b{font:700 12px "PT Sans",sans-serif}
@@ -52,8 +53,8 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .chipb{font:700 13px "PT Sans",sans-serif;padding:6px 10px;border-radius:var(--rpill);border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;min-height:32px}
 .chipb.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}.chipb:disabled{opacity:.45;cursor:default}.chipb[hidden]{display:none}
 .qfc{margin-left:auto;font-size:13px}
-#copylink{position:absolute;top:10px;right:52px;width:36px;height:36px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--mute);font-size:16px;cursor:pointer;line-height:1}
-header{position:relative;padding-right:100px;display:flex;align-items:center;min-height:56px}
+#copylink{position:absolute;top:10px;right:94px;width:36px;height:36px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--mute);font-size:16px;cursor:pointer;line-height:1}
+header{position:relative;padding-right:140px;display:flex;align-items:center;min-height:56px}
 .ptitle{font:700 17px Philosopher,Georgia,serif}
 header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
 h1{font:700 26px/1.05 Philosopher,Georgia,serif;margin:0 0 4px}
@@ -213,7 +214,7 @@ aside{top:auto;left:0;right:0;bottom:0;width:auto;height:var(--sh,48vh);max-heig
 aside.drag{transition:none}
 body.closed aside{transform:translateY(calc(100% + 24px))}
 #grab{display:grid;place-items:center;height:24px;flex:none;cursor:grab;touch-action:none}#grab i{width:46px;height:5px;border-radius:3px;background:var(--line)}
-aside header{padding:2px 14px 8px;min-height:40px}#hide{top:0}
+aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
 #tog{top:auto;bottom:12px;right:12px}
 #cfg,#chars{position:fixed;right:8px;left:8px;top:60px;width:auto;max-height:calc(100vh - 80px);overflow:auto}
 .tabs button,.reg{min-height:48px}
@@ -257,7 +258,8 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide{top:0}
   <div id="grab" role="separator" aria-label="Потягніть, щоб змінити висоту панелі" tabindex="0"><i></i></div>
   <header>
     <button id="copylink" aria-label="Копіювати посилання" title="Копіювати посилання на цей вигляд">🔗</button>
-    <button id="hide" aria-label="Сховати панель" title="Сховати панель">×</button>
+    <button id="desel" aria-label="Скасувати виділення" title="Скасувати виділення (Esc)" hidden>✕</button>
+    <button id="hide" aria-label="Сховати панель" title="Сховати панель">☰</button>
     <span class="ptitle">Регіони, завдання, титули</span>
   </header>
   <div id="list" aria-busy="true"><div class="skel"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="sr-only">Завантаження…</p></div>
@@ -583,8 +585,15 @@ function routeView() {
 }
 let curQuest = 0, curStep = '';
 // адреса відображає вигляд: #r=5, #z=99, #n=123, #m=Моб|рівень, #map=a37, #out, #guide, #q=пошук, + &t=1 (титули) &quest=ID &step=ланц.крок
+// скасувати виділення: прибрати вибрану сутність і повернутись до загального списку (історію «назад» скидаємо)
+function clearSelection() {
+  navStack.length = 0; curQuest = 0; curStep = '';
+  qMarks.clearLayers(); hoverLayer.clearLayers();
+  listView($('#find').value);
+}
 function syncHash() {
   const p = [];
+  const ds = $('#desel'); if (ds) ds.hidden = !sel;
   if (sel && sel.kind === 'guide') { p.push('guide'); if (guideTab !== 'avail') p.push('g=' + guideTab); }
   else if (sel && sel.kind === 'route') p.push('route');
   else if (sel) { p.push(sel.kind === 'out' ? 'out' : `${sel.kind}=${encodeURIComponent(sel.id)}`); if (tab === 't') p.push('t=1'); if (curQuest) p.push('quest=' + curQuest); if (curStep) p.push('step=' + curStep); }
@@ -739,6 +748,7 @@ function trGoals(x, gl) {
   const mob = (n, l) => `<button class="qlink" data-mob="${esc((x.mp ? x.mp + ':' : '') + n + '|' + l)}">${esc(n)}</button>${lvTxt(l)}`;
   return gl.map(g => {
     if (g[0] === 'i') return `зібрати ${esc(g[1])} ×${g[2]}${mineFrom(x, [g[1]])}`;
+    if (g[0] === 'p') return `🚩 дійти до точки ${btnXY([g[1], g[2]])}`;
     const [, n, l, kill, dn, need] = g, p = [];
     if (kill) p.push(`вбити ${mob(n, l)} ×${kill}`);
     if (dn) p.push(`добути ${esc(dn)} ×${need || 1} ← ${kill ? esc(n) : mob(n, l)}`);
@@ -769,7 +779,7 @@ function endHtml(x) {
   const link = t.id && npcs.has(String(t.id)) ? `<button class="qlink" data-npc="${t.id}">${esc(t.name)}</button>` : t.pos ? npcLink(t.name, t.pos) : esc(t.name);
   return `<div class="qt-end">✔ Здати: ${link}${t.pos ? ' ' + btnXY(t.pos) : ''}</div>`;
 }
-const qBody = x => { if (TREES[x.id]) return trHtml(x); const g = goalHtml(x); return `<div class="qt">${g ? `<div class="g-goal">🎯 ${g}</div>` : ''}${endHtml(x)}</div>`; };
+const qBody = x => { if (TREES[x.id]) return trHtml(x); const g = [goalHtml(x), x.rp && !x.mp ? `🚩 дійти до точки ${btnXY(x.rp)}` : ''].filter(Boolean).join(' + '); return `<div class="qt">${g ? `<div class="g-goal">🎯 ${g}</div>` : ''}${endHtml(x)}</div>`; };
 function qItem(x) {
   const goal = x.m.map(m => mobGoal(x, m[0], m[1], m[2], m[7], m[4], m[5]))
     .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
@@ -1087,7 +1097,19 @@ function openQuest(id, pan) {
         .bindTooltip(`Збір: ${esc(i[0])} ×${i[1]}`, {direction: 'top', offset: [0, -4]});
     }
   }
-  for (const [id, name] of [...(x.tk || []), ...(x.ar ? [x.ar] : [])]) {      // НПС для розмов / здачі: рожеві позначки з іменем
+  // цілі «дійти до місця» (у самого квеста й у підквестах) — прапорці з пунктирним колом; НПС з дерева підквестів — рожеві позначки
+  const reach = x.rp && !x.mp ? [[x.rp[0], x.rp[1], x.n, x.rp[2], x.rp[3]]] : [], treeNpc = [];
+  const walkT = n => { for (const g of n.g || []) if (g[0] === 'p' && !x.mp) reach.push([g[1], g[2], n.n, g[3], g[4]]); if (n.a) treeNpc.push(n.a); (n.c || []).forEach(walkT); };
+  if (TREES[x.id]) walkT(TREES[x.id]);
+  for (const [px, pz, nm, rw, rh] of reach) {
+    pts.push([px, pz]);
+    if (rw > 0 && rh > 0) L.rectangle([[pz - rh / 2, px - rw / 2], [pz + rh / 2, px + rw / 2]], {color: '#e6b45c', weight: 2, fillOpacity: .12, interactive: false}).addTo(qMarks);      // область, куди треба зайти
+    L.circleMarker(toLL([px, pz]), {radius: 14, color: '#e6b45c', weight: 2, dashArray: '4 3', fillColor: '#e6b45c', fillOpacity: .15, interactive: false}).addTo(qMarks);
+    L.marker(toLL([px, pz]), {icon: icon('mk fl go', '<i>🚩</i><b></b>', '#e6b45c'), zIndexOffset: 850}).addTo(qMarks).bindTooltip(`Дійти: ${esc(nm)} · ${mapXY([px, pz])}`, {direction: 'top', offset: [0, -10]});
+  }
+  const seenNpc = new Set();
+  for (const [id, name] of [...(x.tk || []), ...(x.ar ? [x.ar] : []), ...treeNpc]) {      // НПС для розмов / здачі: рожеві позначки з іменем
+    if (seenNpc.has(String(id))) continue; seenNpc.add(String(id));
     const n = npcs.get(String(id));
     if (!n || (n.mp || '') !== curMap) continue;
     pts.push(n.pos);
@@ -1527,6 +1549,7 @@ function setMap(id) {
 // --- панель: ховається, щоб мапа була на весь екран
 const setPanel = open => { document.body.classList.toggle('closed', !open); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
 $('#hide').onclick = () => setPanel(false);
+$('#desel').onclick = clearSelection;
 { // тема: за замовчуванням — як у системі
   const ts = $('#themesel'); let th = ''; try { th = localStorage.getItem('pw-theme') || ''; } catch (e) {}
   const apply = v => { if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; };
@@ -1548,8 +1571,8 @@ addEventListener('keydown', e => {
     if (!$('#cfg').hidden || !$('#chars').hidden) { $('#cfg').hidden = true; $('#chars').hidden = true; return; }
     if (document.activeElement.id === 'find' && $('#find').value) { $('#find').value = ''; navStack.length = 0; listView(''); return; }
     if (document.activeElement.id === 'find') { document.activeElement.blur(); return; }
+    if (sel) { clearSelection(); return; }
     if (document.activeElement?.closest?.('#list')) { $('#find').focus(); return; }
-    if (sel && sel.kind !== 'guide' && navStack.length) goBack();
     return;
   }
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (document.activeElement.id === 'find' || document.activeElement.closest?.('#list'))) {
