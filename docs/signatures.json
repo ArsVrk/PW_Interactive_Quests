@@ -1,0 +1,79 @@
+{
+ "format": 1,
+ "updated": "2026-12-20",
+ "min_app": "1.0.0",
+ "app": "1.0.0",
+ "builds": [
+  "6B03574B",
+  "6B1F0313"
+ ],
+ "signatures": {
+  "engine": {
+   "type": "rip_relative",
+   "patterns": [
+    {
+     "id": "P02",
+     "type": "rip_relative",
+     "pattern": "48 8B 05 ?? ?? ?? ?? 45 33 C0 41 8B D6 48 8B 48 38 48 8B 41 48 48 8B 48 48 E8 ?? ?? ?? ?? 48 85 C0",
+     "match_rva_2457": 9038229,
+     "match_count_2457": 1,
+     "disp_offset": 3,
+     "instruction_length": 7
+    },
+    {
+     "id": "P03",
+     "type": "rip_relative",
+     "pattern": "48 8B 05 ?? ?? ?? ?? 4C 8D 4C 24 ?? 8B 92 44 01 00 00 45 33 C0 48 8B 88 E8 03 00 00 E8 ?? ?? ?? ??",
+     "match_rva_2457": 8992987,
+     "match_count_2457": 1,
+     "disp_offset": 3,
+     "instruction_length": 7
+    }
+   ]
+  },
+  "vt_game_run": {
+   "type": "rtti_vtable",
+   "patterns": [
+    {
+     "id": "V01",
+     "type": "rtti_vtable",
+     "class": "CECGameRun"
+    }
+   ]
+  },
+  "vt_host_player": {
+   "type": "rtti_vtable",
+   "patterns": [
+    {
+     "id": "V02",
+     "type": "rtti_vtable",
+     "class": "CECHostPlayer"
+    }
+   ]
+  },
+  "vt_task_interface": {
+   "type": "rtti_vtable",
+   "patterns": [
+    {
+     "id": "V03",
+     "type": "rtti_vtable",
+     "class": "CECTaskInterface"
+    }
+   ]
+  }
+ },
+ "structural": {
+  "game_from_engine": 56,
+  "host_cultivation": 1560,
+  "host_exp": 1572,
+  "host_finished_count": 1636,
+  "host_from_run": 112,
+  "host_gender": 2316,
+  "host_level": 1556,
+  "host_name": 2304,
+  "host_profession": 2312,
+  "host_titles_begin": 9320,
+  "task_finished_list": 24,
+  "task_interface_from_host": 8400
+ }
+}

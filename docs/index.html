@@ -184,6 +184,10 @@ li.par{list-style:none;border-left:3px solid var(--acc);margin:4px 0 4px 2px;pad
 #cfgbtn:hover,#cfgbtn[aria-expanded=true]{background:var(--chip)}
 #cfg,#chars{position:absolute;right:0;top:48px;width:280px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:12px 14px 10px;box-shadow:var(--shadow)}
 #cfg[hidden],#chars[hidden]{display:none}
+#qrbox{position:fixed;inset:0;z-index:5000;background:#000a;display:flex;align-items:center;justify-content:center;padding:12px}
+.qrcard{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r2);padding:16px;max-width:380px;width:100%;box-shadow:0 8px 40px #000a;max-height:96vh;overflow:auto}
+.qrcard h3{margin:0 0 10px;font:700 18px Philosopher,Georgia,serif}.qrimg{background:#fff;padding:6px;border-radius:var(--r1);line-height:0}.qrimg svg{width:100%;height:auto;display:block}
+#qrlink{width:100%;box-sizing:border-box;margin:6px 0;font-size:11px}
 #chars{width:340px;max-height:calc(100vh - 80px);overflow:auto}
 .cfgh{font:700 17px Philosopher,Georgia,serif;margin:0 0 6px}
 #charbtn{height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font:15px "PT Sans",sans-serif;cursor:pointer;padding:0 12px;display:flex;align-items:center;gap:6px;white-space:nowrap;max-width:46vw}
@@ -197,6 +201,7 @@ li.par{list-style:none;border-left:3px solid var(--acc);margin:4px 0 4px 2px;pad
 .cform label{display:block;font-size:14px;color:var(--mute);margin:8px 0 2px}
 .cform input,.cform select{width:100%;font:16px "PT Sans",sans-serif;padding:8px 10px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .cact{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.cact a.dl{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:var(--r1);border:1px solid var(--line);color:var(--ink);font:700 15px "PT Sans",sans-serif;text-decoration:none}.cact a.dl:hover{background:var(--chip)}
 .cact button{flex:1;min-height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font:700 15px "PT Sans",sans-serif;cursor:pointer}
 .cact .pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}.cact .del{color:#e86a5a;flex:0 0 auto;padding:0 12px}
 .qh.ck{grid-template-columns:22px 34px minmax(0,1fr)}li.step.ck{grid-template-columns:22px 28px minmax(0,1fr)}
@@ -269,6 +274,7 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
   <div id="list" aria-busy="true"><div class="skel"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="sr-only">Завантаження…</p></div>
 </aside>
 <script src="leaflet.js"></script>
+<script src="qrcode.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -1744,6 +1750,68 @@ function updateChar() {
   if (D && c) { const st = stats(c); $('#charstat').textContent = `✓${st.q} · 🏆${st.t}`; } else $('#charstat').textContent = '';
   renderChars();
 }
+// --- перенос персонажа на інший пристрій: посилання або QR-код із даними (без акаунтів і сховищ).
+// Дані лежать після «#» адреси, тож нікуди не надсилаються. Формат (стиснутий deflate-raw, потім base64url):
+// версія 1, клас, стать, рівень, культивація (0 нема / 1 Рай / 2 Пекло), статус культивації (255 нема), досвід u32 (0xFFFFFFFF нема),
+// довжина імені + ім’я UTF-8, кількість виконаних квестів + їхні id (відсортовані, різниці varint), кількість титулів + коди «ланцюг·1000+крок» (так само).
+const b64u = {
+  enc: u8 => { let t = ''; for (const b of u8) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  dec: t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0)),
+};
+const pipeBytes = async (u8, T) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer());
+function putVar(a, n) { while (n >= 128) { a.push((n & 127) | 128); n = Math.floor(n / 128); } a.push(n); }
+const putList = (a, list) => { list.sort((x, y) => x - y); putVar(a, list.length); let prev = 0; for (const v of list) { putVar(a, v - prev); prev = v; } };
+async function charToLink(c) {
+  const name = [...new TextEncoder().encode((c.name || '').slice(0, 24))];
+  const xp = c.xp == null ? 0xFFFFFFFF : c.xp >>> 0;
+  const a = [1, c.cls ?? 255, c.sex || 0, Math.min(255, c.lvl || 105), c.cult === 'heaven' ? 1 : c.cult === 'hell' ? 2 : 0, c.cultv ?? 255, xp >>> 24, (xp >>> 16) & 255, (xp >>> 8) & 255, xp & 255, name.length, ...name];
+  putList(a, Object.keys(c.q).map(Number));
+  putList(a, Object.keys(c.t).map(k => { const [n, st] = k.split('.'); return n * 1000 + +st; }));
+  return location.href.split('#')[0] + '#c=' + b64u.enc(await pipeBytes(Uint8Array.from(a), CompressionStream));
+}
+async function linkToChar(text) {
+  const u = await pipeBytes(b64u.dec(text), DecompressionStream);
+  if (u[0] !== 1) throw new Error('формат');
+  let i = 11 + u[10];
+  const name = new TextDecoder().decode(u.slice(11, i));
+  const getVar = () => { let n = 0, m = 1, b; do { b = u[i++]; n += (b & 127) * m; m *= 128; } while (b & 128); return n; };
+  const getList = () => { const n = getVar(), out = []; let prev = 0; for (let k = 0; k < n; k++) { prev += getVar(); out.push(prev); } return out; };
+  const xp = ((u[6] << 24) | (u[7] << 16) | (u[8] << 8) | u[9]) >>> 0;
+  const ch = {name, cls: u[1] === 255 ? 0 : u[1], sex: u[2] || 1, lvl: u[3] || 105, cult: ['', 'heaven', 'hell'][u[4]] || '', q: {}, t: {}};
+  if (u[5] !== 255) ch.cultv = u[5];
+  if (xp !== 0xFFFFFFFF) ch.xp = xp;
+  for (const id of getList()) ch.q[id] = 1;
+  for (const v of getList()) ch.t[Math.floor(v / 1000) + '.' + (v % 1000)] = 1;
+  return ch;
+}
+// відкрите посилання з #c=…: додає або оновлює персонажа з таким самим іменем
+async function importLinkFromHash() {
+  const m = /^#c=([A-Za-z0-9_-]+)$/.exec(location.hash); if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const ch = await linkToChar(m[1]);
+    let c = store.list.find(x => x.name === ch.name);
+    if (c) { const {q, t, cult, ...rest} = ch; Object.assign(c, rest, {q, t}); if (cult) c.cult = cult; }
+    else { c = {id: 'c' + Date.now().toString(36), ...ch}; store.list.push(c); }
+    store.cur = c.id; saveStore(); setMe(); updateChar();
+    toast(`Імпортовано персонажа «${c.name}»`);
+  } catch (e) { toast('Не вдалося прочитати посилання персонажа'); }
+}
+async function showQr(c) {
+  $('#qrbox')?.remove();
+  const link = await charToLink(c);
+  let img = '';
+  try { const q = qrcode(0, 'L'); q.addData(link, 'Byte'); q.make(); img = q.createSvgTag({cellSize: 4, margin: 3, scalable: true}); }
+  catch (e) { img = '<p class="note">Посилання завелике для QR-коду — скопіюйте його й надішліть собі.</p>'; }
+  document.body.insertAdjacentHTML('beforeend', `<div id="qrbox" role="dialog" aria-label="Перенести персонажа на телефон"><div class="qrcard">` +
+    `<h3>«${esc(c.name)}» → на телефон</h3><div class="qrimg">${img}</div>` +
+    `<p class="note">Наведіть камеру телефона на код (або скопіюйте посилання й надішліть собі в месенджер). Сайт на телефоні сам додасть персонажа з прогресом.</p>` +
+    `<input id="qrlink" readonly value="${esc(link)}" aria-label="Посилання"><div class="cact"><button class="pri" id="qrcopy">Копіювати посилання</button><button id="qrclose">Закрити</button></div></div></div>`);
+  $('#qrcopy').onclick = async () => { try { await navigator.clipboard.writeText(link); } catch (e) { $('#qrlink').select(); document.execCommand('copy'); } toast('Посилання скопійовано'); };
+  $('#qrclose').onclick = () => $('#qrbox').remove();
+  $('#qrbox').onclick = e => { if (e.target.id === 'qrbox') e.target.remove(); };
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#qrbox')) { $('#qrbox').remove(); e.stopImmediatePropagation(); } }, true);
 function exportChars() {
   const blob = new Blob([JSON.stringify({app: 'pw-quests', v: 1, saved: new Date().toISOString(), store}, null, 1)], {type: 'application/json'});
   const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: 'pw-персонажі.json'});
@@ -1784,11 +1852,13 @@ function renderChars() {
   box.innerHTML = '<p class="cfgh">Персонажі</p>' + (store.list.length ? store.list.map(c => {
     const st = D ? stats(c) : {q: 0, t: 0};
     return `<div class="crow${c.id === store.cur ? ' on' : ''}"><button class="csel" data-ca="pick" data-id="${c.id}"><b>${esc(c.name)}</b><small>${c.lvl || 105} рівень · ${CLS[c.cls]} · ${SEX[c.sex]}${c.cult ? ' · ' + cultTxt(c) : ''} · ✓${st.q} завд. · 🏆${st.t} тит.</small></button>` +
-      `<button data-ca="edit" data-id="${c.id}" title="Змінити" aria-label="Змінити">✎</button></div>`;
+      `<button data-ca="qr" data-id="${c.id}" title="Перенести на телефон (QR-код)" aria-label="Перенести на телефон">📱</button><button data-ca="edit" data-id="${c.id}" title="Змінити" aria-label="Змінити">✎</button></div>`;
   }).join('') : '<p class="note">Створіть персонажа — тоді квести, недоступні його класу й статі, сховаються, а виконані можна буде відмічати.</p>') +
     `<div class="cact"><button class="pri" data-ca="new">＋ Новий персонаж</button></div>` +
     (store.cur ? '<div class="cact"><button data-ca="none">Без персонажа</button></div>' : '') +
     '<div class="cact"><button data-ca="export" title="Зберегти персонажів і прогрес у файл"' + (store.list.length ? '' : ' disabled') + '>⬇ У файл</button><button data-ca="import" title="Додати персонажів із файлу">⬆ З файлу</button></div>' +
+    '<div class="cact"><a class="dl" href="https://github.com/ArsVrk/PW_Interactive_Quests/releases/latest/download/pw_progress.exe" title="Програма для Windows: бере прогрес персонажів з гри й показує QR-код для телефона">⬇ Програма для ПК (Windows)</a></div>' +
+    '<p class="note">Програма сама бере прогрес із запущеної гри й показує QR-код: наведіть камеру телефона — персонаж з’явиться тут. Файл вручну не потрібен.</p>' +
     '<p class="note">Прогрес зберігається лише в цьому браузері. Збережіть його у файл, щоб не втратити після очищення браузера чи перенести на інший пристрій.</p>';
 }
 $('#chars').addEventListener('click', e => {
@@ -1797,6 +1867,7 @@ $('#chars').addEventListener('click', e => {
   const a = b.dataset.ca, id = b.dataset.id;
   if (a === 'export') { exportChars(); return; }
   if (a === 'import') { $('#impfile').click(); return; }
+  if (a === 'qr') { showQr(store.list.find(x => x.id === id)); return; }
   if (a === 'new') charForm = 'new';
   else if (a === 'edit') charForm = id;
   else if (a === 'cancel') charForm = null;
@@ -1885,8 +1956,8 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   D.regions.sort((a, b) => (b.properties.chains.length > 0) - (a.properties.chains.length > 0) || (a.properties.chains[0] ?? 99) - (b.properties.chains[0] ?? 99) || a.properties.name.localeCompare(b.properties.name, 'uk'));
   map.on('zoomend', restyle); applyCfg();
   drawRoute();
-  if (!applyHash()) listView();
-  addEventListener('hashchange', applyHash);
+  importLinkFromHash().then(() => { if (!applyHash()) listView(); });
+  addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) importLinkFromHash().then(refresh); else applyHash(); });
 }).catch(e => { $('#list').innerHTML = `<p class="empty">Не вдалося завантажити дані: ${esc(e)}</p>`; });
 }
 </script>
