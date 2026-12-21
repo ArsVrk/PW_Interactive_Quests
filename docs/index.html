@@ -1113,7 +1113,7 @@ function select(kind, id, focus, fromBack = false) {
       p.zones.map(z => `<button data-zone="${z}">${esc(zoneById[z].properties.n)}</button>`).join('') + '</div>';
   } else if (kind === 'map') {
     const mm = D.maps[id];
-    head = `<h2>${esc(mm.name)}</h2><p class="zones">Окрема локація: НПС, моби й квести цієї карти.</p>`;
+    head = `<h2>${esc(mm.name)}</h2><p class="zones">Окрема локація: НПС, моби й квести цієї карти.</p>` + (mm.link ? `<p class="zones"><a class="lnk" href="${esc(mm.link[0])}" target="_blank" rel="noopener">${esc(mm.link[1])} ↗</a></p>` : '');
   } else if (kind === 'm') {
     const m = mobs.get(id);
     head = `<h2>${m.mine ? '⛏ ' : ''}${esc(m.name)}</h2><p class="zones">${m.mine ? 'Шахта / трава' : 'Моб'}${m.level ? ' · рівень ' + m.level : ''} · точок: ${m.pts.length}</p>`;
@@ -1670,7 +1670,7 @@ function applyBase() {
   if (instTile) { instTile.remove(); instTile = null; }
   const m = curMap && D.maps[curMap];
   if (!m) return;
-  if (m.game && baseMode === 'game') {
+  if (m.game && (baseMode === 'game' || m.onlyGame)) {
     gameTile = L.tileLayer(`tiles/${m.game.dir}/{z}/{x}/{y}.webp`, {tileSize: 256, minNativeZoom: -5, maxNativeZoom: m.game.nz, minZoom: -5, maxZoom: 1,
       bounds: m.game.bounds, noWrap: true, keepBuffer: 6, zIndex: 2, edgeTiles: 1, x0: m.x0, z1: m.z1}).addTo(map);
   } else {
@@ -1692,7 +1692,7 @@ function setMap(id) {
   if (id) {
     const m = D.maps[id];
     worldTiles.forEach(l => l.remove()); zoneLayer.remove();
-    $('#basesel').hidden = !m.game; $('#basesel').value = baseMode;
+    $('#basesel').hidden = !m.game || !!m.onlyGame; $('#basesel').value = baseMode;
     applyBase();
     instZones = L.geoJSON({type: 'FeatureCollection', features: m.zones || []}, {style: styleZone, onEachFeature: (f, l) => {
       zoneLyr[f.properties.id] = l;
