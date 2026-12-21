@@ -334,7 +334,6 @@ function applyCfg() {
   for (const [k, g] of [['regLabels', regLabels], ['zoneLabels', zoneLabels]]) cfg[k] && !curMap ? g.addTo(map) : g.remove();
   if (instLabels) cfg.zoneLabels ? instLabels.addTo(map) : instLabels.remove();
   if (zoneLayer) restyle();
-  try { refresh(); } catch (e) {}      // перемалювати позначки (фільтр НПС)
 }
 $('#cfgbtn').onclick = e => { const o = $('#cfg').hidden; $('#cfg').hidden = !o; if (o) { $('#chars').hidden = true; $('#charbtn').setAttribute('aria-expanded', false); } e.currentTarget.setAttribute('aria-expanded', o); };
 document.addEventListener('pointerdown', e => {
@@ -344,7 +343,7 @@ document.addEventListener('pointerdown', e => {
 });
 for (const i of document.querySelectorAll('#cfg input')) {
   i.checked = cfg[i.dataset.k];
-  i.onchange = () => { cfg[i.dataset.k] = i.checked; try { localStorage.setItem('pw-cfg', JSON.stringify(cfg)); } catch (e) {} applyCfg(); };
+  i.onchange = () => { cfg[i.dataset.k] = i.checked; try { localStorage.setItem('pw-cfg', JSON.stringify(cfg)); } catch (e) {} applyCfg(); try { refresh(); } catch (e2) {} };      // перемалювати позначки (фільтр НПС)
 }
 
 // --- лінії: товщина за масштабом; вибране — зона або регіон
@@ -500,6 +499,8 @@ let me = {cls: '', sex: 0, cult: undefined};
 const setMe = () => { const c = curChar(); me = c ? {cls: String(c.cls), sex: c.sex, cult: c.cult} : {cls: '', sex: 0, cult: undefined}; };
 setMe();
 const isDone = x => !!curChar()?.q[x.id];
+// взаємновиключні квести (x.ex — інші квести групи): якщо персонаж виконав один, решта вже недоступні
+const exBlocked = x => !!x.ex && !isDone(x) && x.ex.some(id => { const y = questById.get(id); return !!y && isDone(y); });
 const isTitleDone = (c, s) => !!curChar()?.t[c + '.' + s];
 // усі квести видно; відмітити можна лише ті, що підходять персонажу за класом, статтю й расою (canMark)
 const okForMe = (x, m) => (m.cls === '' || !x.cl.length || x.cl.includes(+m.cls)) && (!m.sex || !x.sx || x.sx === +m.sex);
@@ -539,7 +540,7 @@ function effL(x, seen = new Set()) {
 const qn = x => x.cc ? `<span class="qcol" style="--qc:#${x.cc}">${esc(x.n)}</span>` : esc(x.n);
 const tooHigh = x => { const c = curChar(); return !!c && !isDone(x) && effL(x) > (c.lvl || 105); };
 const tooLow = x => { const c = curChar(); return !!c && !isDone(x) && x.lx > 0 && (c.lvl || 105) > x.lx; };      // версія квесту для нижчих рівнів
-const availX = x => canMark(x, me) && !tooHigh(x) && !tooLow(x) && !(curChar() && !isDone(x) && locked(x));      // відкриється лише після попереднього квесту
+const availX = x => canMark(x, me) && !tooHigh(x) && !tooLow(x) && !(curChar() && !isDone(x) && locked(x)) && !exBlocked(x);      // відкриється лише після попереднього квесту
 const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
 // номери статусу з гри (поле «Статус» у вікні «Персонаж»); відомі значення: 4, 20, 21, 30
 const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21: 'Просвітлений', 30: 'Демон'};
@@ -665,7 +666,7 @@ function goBack() {
   curView = v;
   if (v.t === 'guide') return guideView();
   if (v.t === 'route') return routeView();
-  if (v.t === 'list') { $('#find').value = v.q; return listView(v.q, true); }
+  if (v.t === 'list') { $('#find').value = v.q; if (!v.q.trim() && curMap) setMap(''); return listView(v.q, true); }      // «Усі регіони» з локації — повернення на світову мапу
   return select(v.kind, v.id, true, true);
 }
 const HELLO_KEY = 'pw-hello';
@@ -694,8 +695,12 @@ function listView(q = '', fromBack = false) {
   const rs = D.regions.filter(hit);
   const gm = r => GAME_ORDER[r.properties.name] ?? 1000 + r.properties.id;     // номер на мапі гри
   const all = [...rs].sort((x, y) => gm(x) - gm(y));
-  const nOut = D.quests.filter(x => x.r == null && !x.mp && !isTitleQ(x) && (!q || x.n.toLowerCase().includes(q))).length;
-  const mapRows = !q ? Object.entries(D.maps || {}).map(([id, m]) => `<button class="reg" data-map="${id}"><b>${esc(m.name)}</b><small>${D.quests.filter(x => x.mp === id).length} зав.</small></button>`).join('') : '';
+  // «виконано/всього» для групи квестів: без схованих (івенти, щоденні, з предметів); з персонажем — лише ті, що йому підходять
+  const cntSmall = xs => { xs = xs.filter(x => !isTitleQ(x) && !x.src && !isDaily(x)); const c = curChar() ? xs.filter(x => canMark(x, me)) : xs, d = curChar() ? c.filter(isDone).length : 0; return {n: c.length, d, all: !!curChar() && c.length > 0 && d === c.length}; };
+  const cntTxt = c => `${curChar() ? c.d + '/' : ''}${c.n} зав.`;
+  const okMark = c => c.all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : '';
+  const outC = cntSmall(D.quests.filter(x => x.r == null && !x.mp && x.c !== 'Функційні' && (!q || x.n.toLowerCase().includes(q))));
+  const mapRows = !q ? Object.entries(D.maps || {}).map(([id, m]) => `<button class="reg${cntSmall(D.quests.filter(x => x.mp === id)).all ? ' alldone' : ''}" data-map="${id}"><b>${okMark(cntSmall(D.quests.filter(x => x.mp === id)))}${esc(m.name)}</b><small>${cntTxt(cntSmall(D.quests.filter(x => x.mp === id)))}</small></button>`).join('') : '';
   // пошук за всім: квести, ціль квесту (моб / що збирати), НПС, титули (назва, ціль, моби)
   let found = '';
   if (q.length >= 2) {
@@ -728,7 +733,7 @@ function listView(q = '', fromBack = false) {
   $('#list').removeAttribute('aria-busy');
   $('#list').innerHTML = (q ? '' : helloHtml() + (curChar() && D ? progressHtml(curChar(), true) : '')) + found + all.map(row).join('') +
     (mapRows ? `<p class="sep">Інші локації</p>${mapRows}` : '') +
-    (nOut ? `<p class="sep">Поза головним світом</p><button class="reg" data-r="out"><b>Інстанси й без місця у світі</b><small>${nOut} зав.</small></button>` : '') ||
+    (outC.n ? `<p class="sep">Поза головним світом</p><button class="reg${outC.all ? ' alldone' : ''}" data-r="out"><b>${okMark(outC)}Інстанси й без місця у світі</b><small>${cntTxt(outC)}</small></button>` : '') ||
     '<p class="empty">Нічого не знайдено</p>';
   curQuest = 0; curStep = ''; syncHash();
 }
@@ -835,6 +840,7 @@ function qItem(x) {
     (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') + (lo ? `<span class="bd hi">лише рівні ${x.l}–${x.lx}</span>` : '') +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
     (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
+    (exBlocked(x) ? `<div class="lock">🔀 Обрано іншу гілку: ${x.ex.map(id => questById.get(id)).filter(y => y && isDone(y)).map(y => go(y.id, y.n)).join(', ')}</div>` : '') +
     (x.pre.length && !preDone(x) && !isDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${x.pre.map(p => go(p[0], p[1])).join(', ')}</div>` : '') + `</div></div>` +
     `<div class="qd">` +
     (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
@@ -1744,7 +1750,7 @@ function progress(c) {
   const done = stats(c).q;
   const titleQ = Object.keys(c.q).filter(id => QK.has(+id) && isTitleQ(QK.get(+id))).length;     // квести, що видають титули (гра рахує їх як звичайні)
   let open = 0, locked = 0;
-  for (const x of QK.values()) if (!c.q[x.id] && !isTitleQ(x) && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult})) { if (x.l <= (c.lvl || 105)) open++; else locked++; }
+  for (const x of QK.values()) if (!c.q[x.id] && !isTitleQ(x) && !(x.ex && x.ex.some(id => id < x.id)) && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult})) { if (x.l <= (c.lvl || 105)) open++; else locked++; }
   const next = MILES.find(v => v > done);
   return {done, titleQ, open, locked, next, potential: done + open + locked};
 }
