@@ -695,6 +695,10 @@ function listView(q = '', fromBack = false) {
     found += sec('Квести за ціллю (моб, що збирати)', byGoal.slice(0, 40).map(x => qrow(x, goalHit(x))), byGoal.length);
     found += sec('Моби', ms.slice(0, 30).map(m => `<button class="reg" data-mob="${esc(m.key)}"><b><i class="ic">${m.mine ? '⛏' : '👹'}</i>${esc(m.name)}${lvTxt(m.level)}</b><small>${m.qs.length} кв. · ${m.steps.length} тит. · ${m.pts.length} точок</small></button>`), ms.length);
     found += sec('НПС', ns.slice(0, 30).map(n => `<button class="reg" data-npc="${n.key}"><b><i class="ic">👤</i>${esc(n.name)}</b><small>${n.given.length + n.turn.length} кв.</small></button>`), ns.length);
+    // автоматичні квести кроків титулів (без NPC) шукаються за грою назвою: клік відкриває крок титулу
+    const tq = [];
+    for (const c of D.chains) for (const st of c.steps) for (const id of st.qid || []) { const x = questById.get(id); if (x && isTitleQ(x) && has(x.n)) tq.push({x, c, st}); }
+    found += sec('Квести кроків титулів', tq.slice(0, 40).map(({x, c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b><i class="ic">⚔</i>${qn(x)}</b><small>титул «${esc(st.game || st.guide || 'крок ' + st.k)}» · ланц. ${c.n} ${esc(c.name)} · крок ${st.k}${isDone(x) ? ' · ✓' : ''}</small></button>`), tq.length);
     const ts = [];
     for (const c of D.chains) for (const st of c.steps) {
       const text = [c.name, st.game, st.guide, st.bonus, st.note, ...st.quests, ...st.todo, ...c.complex.map(k => k.name)].join(' ');
