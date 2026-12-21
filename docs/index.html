@@ -49,6 +49,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .qs.dim>li{opacity:.3}.qs.dim>li:hover{opacity:.6}.reg.alldone{opacity:.75}.reg .ok{color:#3ECF8E;font-weight:700}
 .lv.dimh,.sep.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
+.sl.xy:hover{background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:var(--r1)}
 .ch{color:var(--mute);font-style:italic;white-space:nowrap}
 .qx{display:inline-block;margin-top:2px;color:var(--acc)}
 .advice{margin:6px 0;padding:6px 10px;border-radius:var(--r1);background:color-mix(in srgb,var(--acc) 14%,transparent);border-left:3px solid var(--acc);font-size:13.5px;line-height:1.4}
@@ -414,7 +415,14 @@ function hoverPts(t) {
 }
 $('#list').addEventListener('mouseover', e => {
   if (!matchMedia('(hover:hover)').matches) return;
-  const t = e.target.closest('[data-npc],li[data-q],li.step,[data-mob]'); hoverLayer.clearLayers(); if (!t) return;
+  hoverLayer.clearLayers();
+  // рядок кроку з координатами, але без посилання на моба / NPC / шахту під курсором: підсвічуємо його точки на мапі
+  const ln = e.target.closest('.sl.xy');
+  if (ln && !e.target.closest('[data-npc],[data-mob]')) {
+    for (const b of ln.querySelectorAll('.cd')) L.marker(toLL([+b.dataset.x, +b.dataset.z]), {icon: icon('hring', ''), interactive: false, keyboard: false, zIndexOffset: 1500}).addTo(hoverLayer);
+    return;
+  }
+  const t = e.target.closest('[data-npc],li[data-q],li.step,[data-mob]'); if (!t) return;
   for (const p of hoverPts(t)) L.marker(toLL(p), {icon: icon('hring', ''), interactive: false, keyboard: false, zIndexOffset: 1500}).addTo(hoverLayer);
 });
 $('#list').addEventListener('mouseleave', () => hoverLayer.clearLayers());
@@ -830,18 +838,32 @@ function qItem(x) {
 let QF = {from: '', to: ''};
 try { const j = JSON.parse(localStorage.getItem('pw-qf') || '{}'); QF.from = j.from ?? ''; QF.to = j.to ?? ''; } catch (e) {}
 let QMODE = 'avail';      // з персонажем: «avail» — доступні зараз (не виконані й можна взяти), «done» — виконані
-const modePass = x => QMODE === 'done' ? isDone(x) : !isDone(x) && availX(x);
+const modePass = x => QMODE === 'all' ? true : QMODE === 'done' ? isDone(x) : !isDone(x) && availX(x);
 const qfOn = () => QF.from !== '' || QF.to !== '' || (!!curChar() && QMODE !== 'avail');
 function qFilter(list) {
   const c = curChar(), f = QF.from === '' ? -1 : +QF.from, t = QF.to === '' ? 999 : +QF.to;
   return list.filter(x => x.l >= f && x.l <= t && (!c || modePass(x)));
 }
-const modeCount = qs => curChar() ? qs.filter(modePass).length : qs.length;
+// лічильники для кнопок «Доступні / Виконані / Всі» і назв вкладок: a — доступні (не виконані й можна взяти зараз), d — виконані, n — усі
+const qCounts = qs => curChar() ? {a: qs.filter(x => !isDone(x) && availX(x)).length, d: qs.filter(isDone).length, n: qs.length} : {a: qs.length, d: 0, n: qs.length};
+const tCounts = cs => { const t = cs.flatMap(c => c.steps.filter(st => st.has_title).map(st => [c.n, st.k])), d = curChar() ? t.filter(([n, k]) => isTitleDone(n, k)).length : 0; return {a: t.length - d, d, n: t.length}; };
+const MODE_NAMES = {avail: 'Доступні', done: 'Виконані', all: 'Всі'};
+function chipsHtml(cnt) {
+  const c = curChar();
+  return [['avail', 'a'], ['done', 'd'], ['all', 'n']].map(([k, key]) => `<button type="button" class="chipb${QMODE === k ? ' on' : ''}" data-qf="${k}"${c ? '' : ' disabled title="Створіть персонажа"'}>${MODE_NAMES[k]} (${cnt[key]})</button>`).join('');
+}
+function updateCounts() {
+  const qs = questsSel(), cs = chainsSel();
+  const tq = $('.tabs [data-t="q"]'); if (tq) tq.textContent = `Завдання (${qCounts(qs).a})`;
+  const tt = $('.tabs [data-t="t"]'); if (tt) tt.textContent = `Титули (${tCounts(cs).a})`;
+  const cnt = tab === 't' ? tCounts(cs) : qCounts(qs);
+  for (const [k, key] of [['avail', 'a'], ['done', 'd'], ['all', 'n']]) { const b = $(`.qf .chipb[data-qf="${k}"]`); if (b) b.textContent = `${MODE_NAMES[k]} (${cnt[key]})`; }
+}
+const tfHtml = cs => cs.length ? `<div class="qf">${chipsHtml(tCounts(cs))}</div>` : '';
 function qfHtml() {
   const c = curChar();
   return `<div class="qf"><span>Рівень</span><input type="number" id="qfFrom" min="0" max="105" placeholder="від" value="${QF.from}" inputmode="numeric"><span>–</span><input type="number" id="qfTo" min="0" max="105" placeholder="до" value="${QF.to}" inputmode="numeric">` +
-    `<button type="button" class="chipb${QMODE === 'avail' ? ' on' : ''}" data-qf="avail"${c ? '' : ' disabled title="Створіть персонажа"'}>Доступні</button>` +
-    `<button type="button" class="chipb${QMODE === 'done' ? ' on' : ''}" data-qf="done"${c ? '' : ' disabled title="Створіть персонажа"'}>Виконані</button>` +
+    chipsHtml(qCounts(questsSel())) +
     `<button type="button" class="chipb" data-qf="reset" ${qfOn() ? '' : 'hidden'}>Скинути</button><span class="qfc" id="qfcnt" aria-live="polite"></span></div>`;
 }
 function rerenderQuests() {
@@ -850,8 +872,12 @@ function rerenderQuests() {
   $('#tab').innerHTML = questsTab(qs) + turnHtml();
   const n = $('#qfcnt'); if (n) n.textContent = qfOn() ? `показано ${f.length} з ${qs.length}` : '';
   const r = $('[data-qf="reset"]'); if (r) r.hidden = !qfOn();
-  const tq = $('.tabs [data-t="q"]'); if (tq) tq.textContent = `Завдання (${modeCount(qs)})`;
+  updateCounts();
   drawMarks(f, chainsSel());
+}
+function rerenderTitles() {
+  if (!sel || tab !== 't' || !$('#tab')) return;
+  $('#tab').innerHTML = titlesTab(chainsSel()); updateCounts();
 }
 function questsTab(list) {
   const total = list.length; list = qFilter(list);
@@ -896,7 +922,7 @@ function stepLines(s) {
   for (const t of s.todo || []) {
     const k = STEP_KIND.find(([rx]) => rx.test(t)) || [0, 'info', 'ℹ️'];
     let txt = t.replace(/^Виклик:\s*/, '').replace(/^Поговорити з NPC:\s*/, '').replace(/^Здати квест[^:]*:\s*/, '');
-    L[k[1]].push(`<div class="sl ${k[1]}"><i>${k[2]}</i><span>${todoHtml(txt, s)}</span></div>`);
+    L[k[1]].push(`<div class="sl ${k[1]}${new RegExp(COORD.source).test(t) ? ' xy' : ''}"><i>${k[2]}</i><span>${todoHtml(txt, s)}</span></div>`);
   }
   return L.start.join('') + L.goal.join('') + L.info.join('') + L.end.join('');
 }
@@ -923,9 +949,12 @@ function stepHtml(c, s, zs, par) {
 function titlesTab(cs) {
   if (!cs.length) return '<p class="empty">Кроків ланцюжків титулів із гайду тут немає.</p>';
   const zs = new Set(zonesOfSel());
-  return cs.map(c => {
+  // «Доступні» — титули, яких ще нема (і проміжні етапи), «Виконані» — отримані, «Всі» — усе
+  const show = (c, s) => !curChar() || QMODE === 'all' || (QMODE === 'done' ? s.has_title && isTitleDone(c.n, s.k) : !(s.has_title && isTitleDone(c.n, s.k)));
+  const out = cs.map(c => {
     const have = c.steps.filter(s => s.has_title), got = have.filter(s => isTitleDone(c.n, s.k)).length;
-    const ord = stepOrder(c); let html = '';
+    const ord = stepOrder(c).filter(x => show(c, x.s)); let html = '';
+    if (!ord.length || (curChar() && QMODE === 'avail' && have.length && got === have.length)) return '';      // усі титули ланцюжка вже є — у «Доступних» його нема
     for (let i = 0; i < ord.length;) {   // паралельна група: однакові «після», глибина, ≥2 кроки
       let j = i + 1; while (j < ord.length && ord[j].depth === ord[i].depth && ord[j].s.after.join() === ord[i].s.after.join()) j++;
       const grp = ord.slice(i, j);
@@ -937,6 +966,7 @@ function titlesTab(cs) {
       c.complex.map(x => `<p class="comp">Збірний титул: <b>${esc(x.name)}</b>${x.bonus ? ' · ' + esc(x.bonus) : ''}</p>`).join('') +
       `<ol>${html}</ol></section>`;
   }).join('');
+  return out || `<p class="empty">${QMODE === 'done' ? 'Отриманих титулів тут ще немає.' : 'Усі титули тут отримано.'}</p>`;
 }
 
 // квести кроку титулу: автоматичні квести самого титулу не показуємо — це окремий функціонал
@@ -988,9 +1018,9 @@ function select(kind, id, focus, fromBack = false) {
   }
   const backTxt = '← ' + viewName(navStack.length ? navStack[navStack.length - 1] : {t: 'list', q: ''});
   $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
-    `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${modeCount(qs)})</button>` +
-    `<button role="tab" aria-selected="${tab === 't'}" data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${cs.reduce((n, c) => n + c.steps.filter(st => st.has_title).length, 0)})</button></div>` +
-    (tab === 'q' ? qfHtml() : '') +
+    `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${qCounts(qs).a})</button>` +
+    `<button role="tab" aria-selected="${tab === 't'}" data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${tCounts(cs).a})</button></div>` +
+    (tab === 'q' ? qfHtml() : tfHtml(cs)) +
     `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
   if (tab === 'q' && qfOn()) { const n = $('#qfcnt'); if (n) n.textContent = `показано ${qFilter(qs).length} з ${qs.length}`; }
   drawMarks(tab === 'q' ? qFilter(qs) : qs, cs);
@@ -1407,7 +1437,9 @@ $('#list').addEventListener('click', e => {
     const ch = D.chains.find(ch => ch.n == li.dataset.c), st = ch && ch.steps.find(s2 => s2.k == li.dataset.k);
     const aw = st ? (st.qid || []).map(id => questById.get(id)).filter(x => x && QK.has(x.id) && (isTitleQ(x) || !(st.qid || []).some(i2 => questById.get(i2) && isTitleQ(questById.get(i2))))) : [];
     for (const x of aw.slice(-1)) { if (e.target.checked) c.q[x.id] = 1; else delete c.q[x.id]; }
-    li.classList.toggle('done', e.target.checked); saveStore(); updateChar(); return;
+    li.classList.toggle('done', e.target.checked); saveStore(); updateChar();
+    if (sel && tab === 't') { const sc = $('#list').scrollTop; rerenderTitles(); $('#list').scrollTop = sc; }
+    return;
   }
   const t = e.target.closest('button,li.step,.qs>li');
   if (!t) return;
@@ -1439,9 +1471,9 @@ $('#list').addEventListener('click', e => {
     if (t.dataset.qf === 'reset') { QF = {from: '', to: ''}; QMODE = 'avail'; } else QMODE = t.dataset.qf;
     try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {}
     const f = $('#qfFrom'), to = $('#qfTo'); if (f) f.value = QF.from; if (to) to.value = QF.to;
-    document.querySelectorAll('.qf .chipb[data-qf="avail"],.qf .chipb[data-qf="done"]').forEach(b => b.classList.toggle('on', b.dataset.qf === QMODE));
+    document.querySelectorAll('.qf .chipb[data-qf="avail"],.qf .chipb[data-qf="done"],.qf .chipb[data-qf="all"]').forEach(b => b.classList.toggle('on', b.dataset.qf === QMODE));
     const rb = $('[data-qf="reset"]'); if (rb) rb.hidden = !qfOn();
-    return rerenderQuests();
+    return tab === 't' ? rerenderTitles() : rerenderQuests();
   }
   if (t.id === 'back') return goBack();
   if (t.dataset.map) return select('map', t.dataset.map, false);
