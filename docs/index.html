@@ -883,8 +883,7 @@ function todoHtml(t, st) {
   if (st) { for (const [g, id] of Object.entries(st.nk || {})) link(g, 'npc', id); for (const [g, key] of Object.entries(st.mk || {})) link(g, 'mob', key)
     for (const [g, id] of Object.entries(st.ik || {})) {      // шахта / трава: назва з гайду → сторінка шахти; якщо в грі вона інша — підказка
       const k = 'mine:' + id, m = mobs.get(k); if (!m) continue;
-      const e = esc(g), gn = esc(m.name), same = g.toLowerCase().replace(/[’ʼ']/g, "'") === m.name.toLowerCase().replace(/[’ʼ']/g, "'");
-      h = h.replace(e, `<button class="qlink" data-mob="${esc(k)}">⛏ ${e}</button>${same ? '' : ` <span class="g">(у грі: ${gn})</span>`}`);
+      h = h.replace(esc(g), `<button class="qlink" data-mob="${esc(k)}">⛏ ${esc(m.name)}</button>`);      // назва шахти — як у грі
     }
   }
   return h.replace(COORD, (m, a, X, Y, h) => `<button class="cd" data-x="${X * 10 - 4000}" data-z="${Y * 10 - 5500}" title="Клік — скопіювати й показати на мапі">${X} ${Y}</button>`);
