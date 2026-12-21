@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Інтерактивна мапа квестів PW</title>
 <meta name="claude:search" content="Інтерактивна мапа світу Perfect World з білими межами зон і регіонів. Праворуч панель зі списком регіонів; клік по зоні на мапі чи регіону в списку відкриває дві вкладки: завдання 20–105 рівня, що видаються там, і ланцюжки титулів, а на мапі з'являються точки NPC, монстрів і кроків. Мапу можна масштабувати й перетягувати. Схоже на атлас або путівник по квестах і титулах.">
+<meta name="description" content="Інтерактивна мапа світу Perfect World: межі зон, квести з NPC і цілями, ланцюги титулів, прогрес персонажів і лічильник виконаних завдань.">
+<meta name="theme-color" content="#15110c">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="leaflet.css">
 <style>
@@ -50,6 +55,8 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .lv.dimh,.sep.dimh{color:var(--mute);font-weight:400;margin-top:14px}
 .qcol{color:light-dark(color-mix(in srgb, var(--qc) 50%, #000), var(--qc))}
 .sl.xy:hover{background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:var(--r1)}
+.npcpts{margin:2px 0 8px;padding-left:18px;font-size:14px;line-height:1.7}
+.recent{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;font-size:13px;color:var(--mute)}
 .ch{color:var(--mute);font-style:italic;white-space:nowrap}
 .qx{display:inline-block;margin-top:2px;color:var(--acc)}
 .advice{margin:6px 0;padding:6px 10px;border-radius:var(--r1);background:color-mix(in srgb,var(--acc) 14%,transparent);border-left:3px solid var(--acc);font-size:13.5px;line-height:1.4}
@@ -57,6 +64,7 @@ ol.route{list-style:none;margin:6px 0;padding:0}ol.route>li{border:1px solid var
 .qf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:14px;color:var(--mute)}
 .qf input{width:62px;font:15px "PT Sans",sans-serif;padding:6px 8px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .chipb{font:700 13px "PT Sans",sans-serif;padding:6px 10px;border-radius:var(--rpill);border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;min-height:32px}
+@media (pointer:coarse){.chipb{min-height:40px;padding:8px 12px}#hide,#desel,#copylink{width:40px!important;height:40px!important}#desel{right:56px!important}#copylink{right:102px!important}}
 .chipb.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}.chipb:disabled{opacity:.45;cursor:default}.chipb[hidden]{display:none}
 .qfc{margin-left:auto;font-size:13px}
 #copylink{position:absolute;top:10px;right:94px;width:36px;height:36px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--mute);font-size:16px;cursor:pointer;line-height:1}
@@ -151,6 +159,7 @@ details.npcl{margin:10px 0 0}details.npcl summary{cursor:pointer;color:var(--acc
 .qd .dim{color:var(--mute);font-size:13px}
 .leaflet-top.leaflet-left{top:60px;left:4px}
 #top{position:fixed;z-index:1100;top:0;left:0;right:0;height:56px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 4px 20px #0008}
+.bh{margin:0;font:inherit;display:flex;align-items:center}
 .brand{font:700 22px/1 Philosopher,Georgia,serif;color:var(--ink);text-decoration:none;white-space:nowrap}
 #mapsel,#basesel{font:15px "PT Sans",sans-serif;padding:8px 10px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px;max-width:150px}
 #mapsel[hidden],#basesel[hidden]{display:none}
@@ -234,10 +243,10 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
 </style>
 </head>
 <body>
-<div id="map"></div>
+<main id="map" aria-label="Мапа світу"></main>
 <button id="tog" aria-label="Показати панель" title="Показати панель">☰</button>
 <div id="top">
-  <a class="brand" href="./"><span class="bf">Інтерактивна мапа квестів </span>PW</a>
+  <h1 class="bh"><a class="brand" href="./"><span class="bf">Інтерактивна мапа квестів </span>PW</a></h1>
   <select id="mapsel" aria-label="Локація" hidden></select>
   <select id="basesel" aria-label="Вигляд мапи" hidden><option value="game">Мапа гри</option><option value="mini">Мінімапа (рельєф)</option></select>
   <input id="find" type="search" placeholder="Пошук регіону, зони, завдання чи титулу" autocomplete="off" aria-label="Пошук">
@@ -358,6 +367,16 @@ function styleZone(f) {
 function restyle() { zoneLayer.setStyle(styleZone); if (instZones) instZones.setStyle(styleZone); syncNpcLayer(); syncMobLayer(); syncMineLayer(); const zz = map.getZoom() + (curMap ? 1 : 0); $('#map').classList.toggle('hide-z', zz < -1.25); $('#map').classList.toggle('hide-n', zz < -1); }
 // --- НПС: збираємо з квестів (видає — з id, здати — за назвою й місцем)
 const npcs = new Map(), npcByPos = new Map(), qNpc = new Map();
+// назва найменшої зони, що містить точку (світові метри)
+function zoneNameAt(p) {
+  const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  let best = null;
+  for (const f of D.zones) {
+    const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+    if (polys.some(pl => inRing(pl[0], p[0], p[1])) && (!best || f.properties.a < best.properties.a)) best = f;
+  }
+  return best ? best.properties.n : '';
+}
 function buildNpcs() {
   const at = (name, pos, id, mp) => {
     const k = `${name}|${pos[0]}|${pos[1]}`;
@@ -382,6 +401,7 @@ function buildNpcs() {
       if (twin.gray) cur.gray = true;
     }
     if (!cur) npcs.set(k, {key: k, id, name, pos: pts[0], given: [], turn: [], r: null, z: null, mp});
+    const ent = npcs.get(k); if (ent) ent.pts = pts;      // усі місця, де обліт бачив цього НПС
   }
   for (const [name, x, z] of D.gray || []) { const n = npcByPos.get(`${name}|${x}|${z}`); if (n) n.gray = true; }   // НПС, яких не знайшли на місці
   const top = (xs, f) => { const c = new Map(); for (const x of xs) if (x[f] != null) c.set(x[f], (c.get(x[f]) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
@@ -731,7 +751,7 @@ function listView(q = '', fromBack = false) {
   }
   found = found.replace(/class="reg"/g, 'class="reg sr"');
   $('#list').removeAttribute('aria-busy');
-  $('#list').innerHTML = (q ? '' : helloHtml() + (curChar() && D ? progressHtml(curChar(), true) : '')) + found + all.map(row).join('') +
+  $('#list').innerHTML = (q ? '' : helloHtml() + (curChar() && D ? progressHtml(curChar(), true) : '') + recentHtml()) + found + all.map(row).join('') +
     (mapRows ? `<p class="sep">Інші локації</p>${mapRows}` : '') +
     (outC.n ? `<p class="sep">Поза головним світом</p><button class="reg${outC.all ? ' alldone' : ''}" data-r="out"><b>${okMark(outC)}Інстанси й без місця у світі</b><small>${cntTxt(outC)}</small></button>` : '') ||
     '<p class="empty">Нічого не знайдено</p>';
@@ -1025,7 +1045,9 @@ function select(kind, id, focus, fromBack = false) {
     head = `<h2>${m.mine ? '⛏ ' : ''}${esc(m.name)}</h2><p class="zones">${m.mine ? 'Шахта / трава' : 'Моб'}${m.level ? ' · рівень ' + m.level : ''} · точок: ${m.pts.length}</p>`;
   } else if (kind === 'n') {
     const n = npcs.get(id), r = regById[n.r], z = zoneById[n.z];
-    head = `<h2>${esc(n.name)}</h2><p class="zones">НПС${z ? ' · ' + esc(z.properties.n) : ''} ${btnXY(n.pos)}</p>` +
+    const many = (n.pts || []).length > 1;
+    head = `<h2>${esc(n.name)}</h2><p class="zones">НПС${many ? '' : (z ? ' · ' + esc(z.properties.n) : '') + ' ' + btnXY(n.pos)}</p>` +
+      (many ? `<p class="zones">Стоїть у ${n.pts.length} місцях (клік — показати на мапі):</p><ul class="npcpts">${n.pts.map(p => `<li>${esc(zoneNameAt(p) || 'поза зонами')} ${btnXY(p)}</li>`).join('')}</ul>` : '') +
       (r ? `<p class="zones"><button class="lnk" data-reg="${n.r}">Регіон «${esc(r.properties.name)}» →</button></p>` : '');
   } else {
     const p = zoneById[id].properties, r = regById[p.r];
@@ -1052,8 +1074,9 @@ function select(kind, id, focus, fromBack = false) {
     const pts = mobs.get(id).pts;
     if (pts.length) map.flyToBounds(L.latLngBounds(pts.map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
   } else if (focus && kind === 'n') {
-    const ll = L.latLng(toLL(npcs.get(id).pos));
-    map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.25), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
+    const n1 = npcs.get(id), all = (n1.pts || []).filter(p => (n1.mp || '') === curMap && true);
+    const ll = L.latLng(toLL(n1.pos));
+    map.flyToBounds(all.length > 1 ? L.latLngBounds(all.map(toLL)).pad(.15) : L.latLngBounds(ll, ll), {maxZoom: all.length > 1 ? -0.5 : Math.max(map.getZoom(), -0.25), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
   } else if (focus && kind !== 'out' && kind !== 'map') {
     const zs = kind === 'r' ? regById[id].properties.zones : [id];
     const b = zs.reduce((acc, z) => acc ? acc.extend(zoneLyr[z].getBounds()) : L.latLngBounds(zoneLyr[z].getBounds().getSouthWest(), zoneLyr[z].getBounds().getNorthEast()), null);
@@ -1099,6 +1122,14 @@ function drawMarks(qs, cs) {
         .bindTooltip(() => npcTip(n, xs), {direction: 'bottom', offset: [0, 8]})
         .on('mouseover', () => hlRows(n.key, true)).on('mouseout', () => hlRows(n.key, false))
         .on('click', () => select('n', n.key, true));
+    }
+    // вибраний НПС стоїть у кількох місцях: позначаємо всі
+    if (sel && sel.kind === 'n') {
+      const n0 = npcs.get(sel.id);
+      for (const p of (n0 && n0.pts) || []) if ((n0.mp || '') === curMap && !(Math.abs(p[0] - n0.pos[0]) < 12 && Math.abs(p[1] - n0.pos[1]) < 12)) {
+        drawn.push(p);
+        L.marker(toLL(p), {icon: icon('mk g hot', `<span class="nn">${esc(n0.name)}</span>`), zIndexOffset: 900}).addTo(marks).bindTooltip(`${esc(n0.name)} · ${esc(zoneNameAt(p))}`, {direction: 'bottom', offset: [0, 8]});
+      }
     }
     // НПС, у яких лише здають квести (зелені): окремі позначки, щоб було видно, куди йти по нагороду
     const byTurn = new Map();
@@ -1357,7 +1388,14 @@ function gTree(m, x, show) {
   const rows = all.map(([y, d], i) => gRow(m, y, i + 1, d)).join('');
   return `<li><details class="g-chain"${open ? ' open' : ''}><summary>⛓ Ланцюг «${esc(x.n)}» <small>${all.length} ${all.length < 5 ? 'квести' : 'квестів'} · рівні ${Math.min(...lv)}${Math.max(...lv) > Math.min(...lv) ? '–' + Math.max(...lv) : ''} · виконано ${done}/${all.length}</small></summary><ul class="g">${rows}</ul></details></li>`;
 }
+// згорнуті групи гайда малюються ліниво, при розкритті: вузлів у DOM втричі менше
+const GLAZY = new Map(); let GLN = 0;
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (d.open && d.dataset && d.dataset.lazy) { const id = d.dataset.lazy, f = GLAZY.get(id); delete d.dataset.lazy; GLAZY.delete(id); if (f) d.insertAdjacentHTML('beforeend', f()); }
+}, true);
 function guideView() {
+  GLAZY.clear();
   if (!(curView && curView.t === 'guide')) { pushView({t: 'guide'}); curView = {t: 'guide'}; }
   sel = {kind: 'guide', id: guideTab}; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
   $('#guidebtn').classList.add('on');
@@ -1410,9 +1448,10 @@ function guideView() {
     const ts = bands.get(k).sort((a, b) => levelOf(a) - levelOf(b) || placeOf(a.r).localeCompare(placeOf(b.r), 'uk') || a.r.n.localeCompare(b.r.n, 'uk'));
     const cnt = ts.reduce((s2, t) => s2 + t.nodes.filter(show).length, 0), lo = Math.min(...ts.map(levelOf));
     const open = avail ? lo <= m.lvl && lo >= m.lvl - 9 : false;
-    out.push(`<details class="g-band"${open ? ' open' : ''}><summary>${gband(k)}<small>${cnt} завд.</small></summary>` +
-      (avail && tips.has(k) ? `<details class="g-tip"><summary>🎯 Поради по мобах (${tips.get(k).length})</summary>${tips.get(k).join('')}</details>` : '') +
-      `<ul class="g">${ts.map(t => gTree(m, t.r, show)).join('')}</ul></details>`);
+    const body = () => (avail && tips.has(k) ? `<details class="g-tip"><summary>🎯 Поради по мобах (${tips.get(k).length})</summary>${tips.get(k).join('')}</details>` : '') +
+      `<ul class="g">${ts.map(t => gTree(m, t.r, show)).join('')}</ul>`;
+    if (open) out.push(`<details class="g-band" open><summary>${gband(k)}<small>${cnt} завд.</small></summary>${body()}</details>`);
+    else { const id = 'gl' + (++GLN); GLAZY.set(id, body); out.push(`<details class="g-band" data-lazy="${id}"><summary>${gband(k)}<small>${cnt} завд.</small></summary></details>`); }      // згорнута група малюється при розкритті
   }
   if (!keys.length) out.push(`<p class="empty">${avail ? 'Усе виконано або недоступне цьому персонажу.' : 'Виконаних квестів поки немає — відмічайте їх галочками.'}</p>`);
   $('#list').innerHTML = out.join('');
@@ -1422,6 +1461,16 @@ $('#routebtn').onclick = () => { setPanel(true); if (sel && sel.kind === 'route'
 $('#guidebtn').onclick = () => { setPanel(true); if (!store.cur) { $('#charbtn').click(); return; } if (sel && sel.kind === 'guide') return listView($('#find').value); if (curMap) setMap(''); guideView(); };
 
 // --- події панелі
+// останні пошуки: зберігаються після Enter або кліку по результату, показуються над списком регіонів
+const recentGet = () => { try { return JSON.parse(localStorage.getItem('pw-recent') || '[]'); } catch (e) { return []; } };
+function recentSave(q) {
+  q = (q || '').trim(); if (q.length < 2) return;
+  const r = [q, ...recentGet().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6);
+  try { localStorage.setItem('pw-recent', JSON.stringify(r)); } catch (e) {}
+}
+const recentHtml = () => { const r = recentGet(); return r.length ? `<p class="recent"><span>Останні пошуки:</span> ${r.map(x => `<button class="chipb" data-rq="${esc(x)}">${esc(x)}</button>`).join('')}</p>` : ''; };
+$('#find').addEventListener('keydown', e => { if (e.key === 'Enter') recentSave($('#find').value); });
+$('#list').addEventListener('click', e => { if ($('#find').value.trim().length >= 2 && e.target.closest('button[data-goto],button[data-npc],button[data-mob],button[data-title],button[data-r],button[data-map]')) recentSave($('#find').value); }, true);
 $('#find').addEventListener('input', e => { navStack.length = 0; listView(e.target.value); });
 const refresh = () => { setMe(); updateChar(); if (!D) return; if (sel && sel.kind === 'guide') return guideView(); if (sel && sel.kind === 'route') return routeView(); if (sel) select(sel.kind, sel.id, false); else listView($('#find').value); };
 $('#list').addEventListener('input', e => { if (e.target.id === 'qfFrom' || e.target.id === 'qfTo') { QF[e.target.id === 'qfFrom' ? 'from' : 'to'] = e.target.value; try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {} rerenderQuests(); } });
@@ -1477,6 +1526,7 @@ $('#list').addEventListener('click', e => {
     else if (a === 'clear') PINS = [];
     savePins(); return routeView();
   }
+  if (t.dataset.rq) { $('#find').value = t.dataset.rq; navStack.length = 0; return listView(t.dataset.rq); }
   if (t.dataset.hello) {
     try { localStorage.setItem(HELLO_KEY, '1'); } catch (er) {}
     if (t.dataset.hello === 'char') { $('#charbtn').click(); setTimeout(() => $('[data-ca="new"]')?.click(), 0); }
@@ -1750,7 +1800,7 @@ function progress(c) {
   const done = stats(c).q;
   const titleQ = Object.keys(c.q).filter(id => QK.has(+id) && isTitleQ(QK.get(+id))).length;     // квести, що видають титули (гра рахує їх як звичайні)
   let open = 0, locked = 0;
-  for (const x of QK.values()) if (!c.q[x.id] && !isTitleQ(x) && !(x.ex && x.ex.some(id => id < x.id)) && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult})) { if (x.l <= (c.lvl || 105)) open++; else locked++; }
+  for (const x of QK.values()) if (!c.q[x.id] && !isTitleQ(x) && !(x.ex && x.ex.some(id => id < x.id)) && x.l <= 105 && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult})) { if (x.l <= (c.lvl || 105)) open++; else locked++; }
   const next = MILES.find(v => v > done);
   return {done, titleQ, open, locked, next, potential: done + open + locked};
 }
@@ -2046,6 +2096,8 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) importLinkFromHash().then(refresh); else applyHash(); });
 }).catch(e => { $('#list').innerHTML = `<p class="empty">Не вдалося завантажити дані: ${esc(e)}</p>`; });
 }
+// офлайн: кеш бібліотек, шрифтів і тайлів; дані оновлюються, коли є мережа
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 </body>
 </html>
