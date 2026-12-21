@@ -989,7 +989,8 @@ function questsTab(list) {
       let body;
       if (k === 'Функційні') {
         const sub = new Map(); for (const x of xs.sort((a, b) => a.n.localeCompare(b.n, 'uk', {numeric: true}) || a.id - b.id)) { const g = funcKind(x); if (!sub.has(g)) sub.set(g, []); sub.get(g).push(x); }
-        body = [...sub].map(([g, ys]) => `<p class="lv">${esc(g)} (${ys.length})</p><ul class="qs">${ys.map(qItem).join('')}</ul>`).join('');
+        const FO = ['Нагорода за кількість завдань', 'Банк', 'Склад', 'Сумки', 'Гардероб', 'Клітка вихованців', 'Інше'];
+        body = [...sub].sort((a, b) => FO.indexOf(a[0]) - FO.indexOf(b[0])).map(([g, ys]) => `<p class="lv">${esc(g)} (${ys.length})</p><ul class="qs">${ys.map(qItem).join('')}</ul>`).join('');
       } else body = `<ul class="qs">${[...xs].sort((a, b) => effL(a) - effL(b) || a.l - b.l || a.n.localeCompare(b.n, 'uk', {numeric: true})).map(qItem).join('')}</ul>`;
       const dn = curChar() ? xs.filter(isDone).length : 0;
       out.push(`<details class="g-band"><summary>${esc(k)} <small>${curChar() && QMODE === 'all' ? dn + '/' : ''}${xs.length} кв.</small></summary>${body}</details>`);
@@ -1358,7 +1359,7 @@ const gband = k => k === 1 ? 'Рівні 1–4' : `Рівні ${k}–${k + 4}`;
 // функційні квести (розширення складу / гардероба / клітки вихованців / сумок тощо): окремо, але кожен рахується в залік
 const FUNC = /розширення (гардероб|клітки)|збільш\. сумки|^склад$|дилема банкіра|найбільш(ий|а) (інвентар|сейф|клітка)|^нагорода \d+ завдань$/i;
 const isFunc = x => FUNC.test(x.n.replace(/^\[\d+\]\s*/, '')) || (x.r == null && !x.mp && !x.g && GRPS[x.c] && x.c !== 'Особливі');
-const funcKind = x => { const n = x.n.toLowerCase(); if (x.c !== 'Функційні' && GRPS[x.c]) return x.c; return /^нагорода \d+ завдань/.test(n) ? 'Нагорода за кількість завдань' : /склад|сейф/.test(n) ? 'Склад' : /гардероб/.test(n) ? 'Гардероб' : /клітк/.test(n) ? 'Клітка вихованців' : /сумк|інвентар/.test(n) ? 'Сумки' : 'Інше'; };
+const funcKind = x => { const n = x.n.toLowerCase(); if (x.c !== 'Функційні' && GRPS[x.c]) return x.c; return /^нагорода \d+ завдань/.test(n) ? 'Нагорода за кількість завдань' : /дилема банкіра/.test(n) ? 'Банк' : /склад|сейф/.test(n) ? 'Склад' : /гардероб/.test(n) ? 'Гардероб' : /клітк/.test(n) ? 'Клітка вихованців' : /сумк|інвентар/.test(n) ? 'Сумки' : 'Інше'; };
 const placeOf = x => x.mp ? D.maps[x.mp].name : x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : '';
 function guideModel() {
   const c = curChar(); if (!c) return null;
