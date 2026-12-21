@@ -832,7 +832,7 @@ function qItem(x) {
   const goal = x.m.map(m => mobGoal(x, m[0], m[1], m[2], m[7], m[4], m[5], m[8]))
     .concat(x.i.map(i => `зібрати ${esc(i[0])} ×${i[1]}${i[2] ? ' ' + btnXY(i[2]) : ''}`));
   const nx = x.then.map(id => D.quests.find(q => q.id === id)).filter(Boolean);
-  const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : 'видається автоматично');
+  const who = x.src ? `з предмета «${esc(x.src[1])}»` : (x.g ? npcLink(x.g, x.gp) : x.via ? `видається: ${esc(x.via)}` : 'видається автоматично');
   const go = (id, name) => `<button class="qlink" data-goto="${id}">${esc(name)}</button>`;
   const ck = !!curChar(), hi = ck && tooHigh(x), lo = ck && tooLow(x), lockR = ck && (!canMark(x, me) || hi || lo);
   return `<li data-q="${x.id}"${isDone(x) && !lockR ? ' class="done"' : ''}><div class="qh${ck ? ' ck' : ''}">${ck ? `<input type="checkbox" class="qdone" aria-label="Виконано"${lockR ? ` disabled title="${lo && canMark(x, me) ? 'Квест для рівнів ' + x.l + '–' + x.lx + ', персонаж вищий' : hi && canMark(x, me) ? 'Потрібен ' + x.l + ' рівень, а персонаж нижчий' : 'Квест іншої раси, класу, статі чи культивації (Рай/Пекло): у лічильник не йде'}"` : isDone(x) ? ' checked' : ''}>` : ''}<span class="lvl"${!x.l && effL(x) ? ' title="Свого рівня нема: рівень попередніх квестів ланцюга"' : ''}>${x.l || (effL(x) ? '≈' + effL(x) : 0)}</span><div><div class="qn">${qn(x)}</div>` +
