@@ -527,8 +527,8 @@ const GRPS = {'Функційні': 'Склад, гардероб, клітки,
   'Військове звання': 'Ланцюг військових звань і значки до них (рівні 30–100).',
   'Атлас світу': 'Географічний атлас, відкриття міст і локацій: нагороди за відвідування та карти світу.',
   'Коробки зі зброєю': 'Коробки з відмінною зброєю: нагорода за рівень, відкривається з предмета.',
-  'Титули без ланцюгів': 'Окремі титули, що даються без ланцюга кроків: клас квесту без NPC і цілей.',
-  'Кланові та акції': 'Бонуси клану й титули кланів та гільдій.',
+  'Титули': 'Окремі титули (не з ланцюгів): квести-нагороди й титули з коробок, реєстрації, кланів, шлюбів та інші. Вкладка «Титули» показує всі, зокрема й ті, що без квесту.',
+  'Кланові та акції': 'Клановий бонус гравцю й подібні акції.',
   'Особливі': 'Службові, подієві й рідкісні квести, які не підходять в інші групи.'};
 const inGrp = x => x.r == null && !x.mp && GRPS[x.c];
 function questsRaw() {
@@ -607,7 +607,7 @@ const canMark = (x, m) => okForMe(x, m) && raceOk(x, m) && cultOk(x, m);
 const okFor = () => true;   // показуємо всі квести; чужі персонажу лише блокуються (canMark)
 const questsSel = () => questsAll().filter(x => !isHid(x) && okFor(x));
 function chainsSel() {
-  if (sel.kind === 'out') return [];
+  if (sel.kind === 'out') return sel.id === 'Титули' ? D.chains.filter(c => c.standalone) : [];      // окремі титули — синтетичні ланцюги 101+ без регіону
   if (sel.kind === 'n' || sel.kind === 'm') {   // кроки титулів, де цей НПС / моб згадується
     const list = (sel.kind === 'n' ? stepsOfNpc : stepsOfMob).get(sel.id) || [], by = new Map();
     for (const [c, st] of list) { if (!by.has(c)) by.set(c, []); by.get(c).push(st); }
@@ -759,7 +759,8 @@ function listView(q = '', fromBack = false) {
   const cntTxt = c => `${curChar() ? c.d + '/' : ''}${c.n} зав.`;
   const okMark = c => c.all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : '';
   const outC = cntSmall(D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c] && (!q || x.n.toLowerCase().includes(q))));
-  const grpRows = Object.keys(GRPS).map(g => [g, cntSmall(D.quests.filter(x => x.c === g && x.r == null && !x.mp && (!q || x.n.toLowerCase().includes(q))))]).filter(([, c]) => c.n).map(([g, c]) => `<button class="reg${c.all ? ' alldone' : ''}" data-r="out:${esc(g)}"><b>${okMark(c)}${esc(g)}</b><small>${cntTxt(c)}</small></button>`).join('');
+  const titleCnt = () => { const ts = D.chains.filter(x => x.standalone).flatMap(x => x.steps.filter(st => st.has_title && (!q || st.game.toLowerCase().includes(q))).map(st => [x.n, st.k])), dn = curChar() ? ts.filter(([n, k]) => isTitleDone(n, k)).length : 0; return {n: ts.length, d: dn, all: !!curChar() && ts.length > 0 && dn === ts.length, titles: true}; };      // окремі титули рахуємо титулами, а не квестами (квести з предметів приховані)
+  const grpRows = Object.keys(GRPS).map(g => [g, g === 'Титули' ? titleCnt() : cntSmall(D.quests.filter(x => x.c === g && x.r == null && !x.mp && (!q || x.n.toLowerCase().includes(q))))]).filter(([, c]) => c.n).map(([g, c]) => `<button class="reg${c.all ? ' alldone' : ''}" data-r="out:${esc(g)}"><b>${okMark(c)}${esc(g)}</b><small>${c.titles ? (curChar() ? c.d + '/' : '') + c.n + ' тит.' : cntTxt(c)}</small></button>`).join('');
   const mapRows = !q ? Object.entries(D.maps || {}).map(([id, m]) => `<button class="reg${cntSmall(D.quests.filter(x => x.mp === id)).all ? ' alldone' : ''}" data-map="${id}"><b>${okMark(cntSmall(D.quests.filter(x => x.mp === id)))}${esc(m.name)}</b><small>${cntTxt(cntSmall(D.quests.filter(x => x.mp === id)))}</small></button>`).join('') : '';
   // пошук за всім: квести, ціль квесту (моб / що збирати), НПС, титули (назва, ціль, моби)
   let found = '';
@@ -907,6 +908,7 @@ function qItem(x) {
     `<div class="qd">` +
     (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
     qBody(x) +
+    (x.tt || []).map(t => `<p class="ti">🏆 Титул «${esc(t[0])}»${t[1] ? ': ' + esc(t[1]) : ''}</p>`).join('') +
     x.t.map(t => { const c = D.chains.find(c => c.n === t[0]), st = c && c.steps.find(st => st.game === t[1] || st.guide === t[1]);
       return `<p class="ti">⚔ Титул ${st ? `<button class="qlink" data-title="${c.n}.${st.k}">«${esc(t[1])}»</button>` : `«${esc(t[1])}»`} (ланц. ${t[0]}) — ті самі моби: ${esc(t[2])}</p>`; }).join('') +
     (nx.length ? `<p>↳ далі: ${nx.map(n => go(n.id, n.n) + ` (${n.l})`).join(', ')}</p>` : '') + `</div></li>`;
