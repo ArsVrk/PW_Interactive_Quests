@@ -82,7 +82,7 @@ h3{font:700 17px/1.25 Philosopher,Georgia,serif;margin:0;display:flex;gap:8px;al
 .reg b{flex:1}
 .reg.sr{flex-direction:column;align-items:flex-start;gap:2px;min-height:0}.reg.sr small{white-space:normal;line-height:1.3}
 #back{position:sticky;top:-8px;z-index:3;display:block;width:100%;background:var(--panel);margin:0;padding:8px 0 4px}
-.tabs{top:26px!important}
+.tabs{top:26px!important}.tabs.noback{top:-8px!important}
 .reg small{color:var(--mute);white-space:nowrap}
 .chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .chip{font-size:13px;font-weight:700;color:#111;border-radius:var(--rpill);padding:1px 8px}
@@ -91,6 +91,8 @@ h3{font:700 17px/1.25 Philosopher,Georgia,serif;margin:0;display:flex;gap:8px;al
 .zl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
 .zl button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:var(--rpill);padding:2px 10px;font:14px "PT Sans",sans-serif;cursor:pointer;min-height:32px}
 .zl button:hover{background:var(--chip)}
+details.chain>summary{cursor:pointer;list-style:none;padding:6px 0}details.chain>summary::-webkit-details-marker{display:none}details.chain>summary h3{display:inline;margin:0}details.chain>summary::before{content:'▸ ';color:var(--acc)}details.chain[open]>summary::before{content:'▾ '}
+#ptabs{display:flex;gap:6px;padding:8px 10px 0}#ptabs button{flex:1;min-height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font:700 15px "PT Sans",sans-serif;cursor:pointer}#ptabs button.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}
 .tabs{display:flex;gap:6px;margin:12px 0 4px;position:sticky;top:-8px;background:var(--panel);padding:6px 0;z-index:1}
 .tabs button{flex:1;min-height:44px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font:700 15px "PT Sans",sans-serif;cursor:pointer}
 .tabs button.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}
@@ -166,8 +168,7 @@ details.npcl{margin:10px 0 0}details.npcl summary{cursor:pointer;color:var(--acc
 #find{flex:1;max-width:560px;margin:0 auto 0 0;font:16px "PT Sans",sans-serif;padding:9px 12px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .cfgwrap{position:relative}#charwrap{margin-left:auto}
 #routebtn{width:44px;height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font-size:19px;cursor:pointer;margin-left:auto}#routebtn[hidden]{display:none}#routebtn sup{font:700 11px "PT Sans",sans-serif;color:var(--acc);margin-left:1px}#routebtn.on{background:var(--chip)}
-#guidebtn{margin-left:auto;width:40px;height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font-size:19px;cursor:pointer}
-#guidebtn:hover,#guidebtn.on{background:var(--chip)}#charwrap{margin-left:0!important}
+#charwrap{margin-left:auto!important}
 .g-band{margin:10px 0 4px;border-top:1px solid var(--line);padding-top:6px}.g-band>summary{cursor:pointer;font:700 17px Philosopher,Georgia,serif;padding:4px 2px;min-height:36px}
 .g-band>summary small{color:var(--mute);font:14px "PT Sans",sans-serif;margin-left:8px}
 .g-tip{margin:6px 0;border:1px solid var(--line);border-radius:var(--r1);padding:6px 10px;background:var(--chip);font-size:14px}.g-tip>summary{cursor:pointer;font-weight:700;color:var(--acc)}
@@ -227,7 +228,7 @@ li.step.done .tt{text-decoration:line-through;opacity:.6}
 @media(max-width:760px){
 #charbtn small{display:none}#charbtn{padding:0 9px}
 #top{gap:8px;padding:0 8px}.brand{font-size:22px}.brand .bf{display:none}
-#sbtn{display:grid;margin-left:auto}#guidebtn,#routebtn{margin-left:0}#find{display:none}
+#sbtn{display:grid;margin-left:auto}#routebtn{margin-left:0}#charwrap{margin-left:0!important}#find{display:none}
 body.s-open #top>*:not(#find):not(#sclose){display:none}
 body.s-open #find{display:block;max-width:none;flex:1;margin:0}body.s-open #sclose{display:grid}
 aside{top:auto;left:0;right:0;bottom:0;width:auto;height:var(--sh,48vh);max-height:calc(100vh - 72px);border-radius:16px 16px 0 0;border-bottom:0;transition:height .2s ease,transform .25s ease,opacity .25s ease}
@@ -258,7 +259,6 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
   <button id="sbtn" aria-label="Пошук" title="Пошук">🔍</button>
   <button id="sclose" aria-label="Закрити пошук" title="Закрити пошук">✕</button>
   <button id="routebtn" aria-label="Маршрут" title="Маршрут із закріплених квестів" hidden>🧭<sup id="rcnt"></sup></button>
-  <button id="guidebtn" aria-label="Гайд квестів" title="Гайд квестів персонажа: доступні й виконані">📋</button>
   <div class="cfgwrap" id="charwrap">
     <button id="charbtn" aria-expanded="false" title="Персонажі та прогрес"><span aria-hidden="true">👤</span> <b id="charname">Без персонажа</b> <small id="charstat"></small></button>
     <div id="chars" hidden></div>
@@ -288,6 +288,7 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
     <button id="hide" aria-label="Сховати панель" title="Сховати панель">☰</button>
     <span class="ptitle">Регіони, завдання, титули</span>
   </header>
+  <div id="ptabs" role="tablist"><button role="tab" data-pt="loc" class="on">Локації</button><button role="tab" data-pt="all">Всі завдання</button></div>
   <div id="list" aria-busy="true"><div class="skel"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="sr-only">Завантаження…</p></div>
 </aside>
 <script src="leaflet.js"></script>
@@ -386,6 +387,7 @@ function styleZone(f) {
     fillOpacity: on ? .16 : inR ? .12 : lv ? .58 : 0};
 }
 function restyle() {
+  document.querySelectorAll('#ptabs button').forEach(b => { const on = (b.dataset.pt === 'all') === !!(sel && sel.kind === 'all'); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   $('#lvlegend').hidden = !cfg.lvmap; if (cfg.lvmap) $('#lvlegend i').style.background = `linear-gradient(90deg,${Array.from({length: 27}, (_, k) => lvColor(1 + k * 4))})`; zoneLayer.setStyle(styleZone); if (instZones) instZones.setStyle(styleZone); syncNpcLayer(); syncMobLayer(); syncMineLayer(); const zz = map.getZoom() + (curMap ? 1 : 0); $('#map').classList.toggle('hide-z', zz < -1.25); $('#map').classList.toggle('hide-n', zz < -1); }
 // --- НПС: збираємо з квестів (видає — з id, здати — за назвою й місцем)
 const npcs = new Map(), npcByPos = new Map(), qNpc = new Map();
@@ -527,14 +529,19 @@ const GRPS = {'Функційні': 'Склад, гардероб, клітки,
   'Військове звання': 'Ланцюг військових звань і значки до них (рівні 30–100).',
   'Атлас світу': 'Географічний атлас, відкриття міст і локацій: нагороди за відвідування та карти світу.',
   'Коробки зі зброєю': 'Коробки з відмінною зброєю: нагорода за рівень, відкривається з предмета.',
-  'Титули': 'Окремі титули (не з ланцюгів): квести-нагороди й титули з коробок, реєстрації, кланів, шлюбів та інші. Вкладка «Титули» показує всі, зокрема й ті, що без квесту.',
-  'Кланові та акції': 'Клановий бонус гравцю й подібні акції.',
   'Особливі': 'Службові, подієві й рідкісні квести, які не підходять в інші групи.'};
 const inGrp = x => x.r == null && !x.mp && GRPS[x.c];
+// квести, що існують лише заради окремого титулу чи донатної скрині (куб, репутація, реєстрація, шлюби, скрині тощо): у «Всіх завданнях» їх немає, вони у вкладці «Титули»
+let TQSET = null;
+const onlyTitleQ = x => {
+  if (!TQSET) { TQSET = new Set(); for (const c of D.chains) if (c.standalone && c.name !== 'Кількість завдань') for (const st of c.steps) for (const id of st.qid || []) TQSET.add(id); }
+  return x.c === 'Титули' || x.c === 'Скрині' || TQSET.has(x.id);
+};
 function questsRaw() {
   if (sel.kind === 'm') return mobs.get(sel.id).qs;
   if (sel.kind === 'n') return npcs.get(sel.id).given;
   if (sel.kind === 'map') return D.quests.filter(x => x.mp === sel.id);
+  if (sel.kind === 'all') return D.quests.filter(x => !onlyTitleQ(x));      // «Всі завдання»: усі квести сайту, за рівнями
   if (sel.kind === 'out') return sel.id ? D.quests.filter(x => x.c === sel.id && x.r == null && !x.mp) : D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c]);      // групи без місця (функційні, скрині…) мають свої рядки
   if (sel.kind === 'r') return D.quests.filter(x => x.r === sel.id);
   return D.quests.filter(x => x.z === sel.id);
@@ -607,7 +614,8 @@ const canMark = (x, m) => okForMe(x, m) && raceOk(x, m) && cultOk(x, m);
 const okFor = () => true;   // показуємо всі квести; чужі персонажу лише блокуються (canMark)
 const questsSel = () => questsAll().filter(x => !isHid(x) && okFor(x));
 function chainsSel() {
-  if (sel.kind === 'out') return sel.id === 'Титули' ? D.chains.filter(c => c.standalone) : [];      // окремі титули — синтетичні ланцюги 101+ без регіону
+  if (sel.kind === 'all') return D.chains;      // усі ланцюжки по черзі, окремі титули (101+) в кінці
+  if (sel.kind === 'out') return [];
   if (sel.kind === 'n' || sel.kind === 'm') {   // кроки титулів, де цей НПС / моб згадується
     const list = (sel.kind === 'n' ? stepsOfNpc : stepsOfMob).get(sel.id) || [], by = new Map();
     for (const [c, st] of list) { if (!by.has(c)) by.set(c, []); by.get(c).push(st); }
@@ -663,7 +671,7 @@ function routeView() {
   sel = {kind: 'route', id: ''}; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
   if (!(curView && curView.t === 'route')) { pushView({t: 'route'}); curView = {t: 'route'}; }
   const qs = PINS.map(id => questById.get(id)).filter(Boolean), stops = routeStops();
-  $('#routebtn').classList.add('on'); $('#guidebtn').classList.remove('on');
+  $('#routebtn').classList.add('on');
   const back = '← ' + viewName(navStack.length ? navStack[navStack.length - 1] : {t: 'list', q: ''});
   $('#list').innerHTML = `<button class="lnk" id="back">${back}</button><h2>🧭 Маршрут</h2>` +
     (qs.length ? `<p class="zones">${qs.length} квест${qs.length === 1 ? '' : qs.length < 5 ? 'и' : 'ів'}, ${stops.length} зупин${stops.length < 5 ? 'ки' : 'ок'}, по прямій ≈ ${fmtKm(routeLen(stops))}</p>` +
@@ -686,9 +694,8 @@ function clearSelection() {
 function syncHash() {
   const p = [];
   const ds = $('#desel'); if (ds) ds.hidden = !sel;
-  if (sel && sel.kind === 'guide') { p.push('guide'); if (guideTab !== 'avail') p.push('g=' + guideTab); }
-  else if (sel && sel.kind === 'route') p.push('route');
-  else if (sel) { p.push(sel.kind === 'out' ? (sel.id ? 'out=' + encodeURIComponent(sel.id) : 'out') : `${sel.kind}=${encodeURIComponent(sel.id)}`); if (tab === 't') p.push('t=1'); if (curQuest) p.push('quest=' + curQuest); if (curStep) p.push('step=' + curStep); }
+  if (sel && sel.kind === 'route') p.push('route');
+  else if (sel) { p.push(sel.kind === 'all' ? 'all' : sel.kind === 'out' ? (sel.id ? 'out=' + encodeURIComponent(sel.id) : 'out') : `${sel.kind}=${encodeURIComponent(sel.id)}`); if (tab === 't') p.push('t=1'); else if (tab === 'n') p.push('t=n'); if (curQuest) p.push('quest=' + curQuest); if (curStep) p.push('step=' + curStep); }
   else if (curView.t === 'list' && curView.q.trim()) p.push('q=' + encodeURIComponent(curView.q.trim()));
   try { history.replaceState(null, '', p.length ? '#' + p.join('&') : location.pathname + location.search); } catch (e) {}
 }
@@ -697,10 +704,11 @@ function applyHash() {
   const leg = /^(?:(r|z)(\d+)|n(\w+)|map-(\w+))$/.exec(h);                  // старі адреси #r5, #n123, #map-a37
   const P = leg ? new URLSearchParams(leg[1] ? `${leg[1]}=${leg[2]}` : leg[3] ? `n=${leg[3]}` : `map=${leg[4]}`) : new URLSearchParams(h);
   const num = v => /^\d+$/.test(v) ? +v : v;
-  tab = P.get('t') ? 't' : 'q';
+  tab = P.get('t') === 'n' ? 'n' : P.get('t') ? 't' : 'q';
   if (P.has('q')) { $('#find').value = P.get('q'); navStack.length = 0; listView(P.get('q')); return true; }
   if (h === 'route') { routeView(); return true; }
-  if (h === 'guide' || P.has('guide')) { guideTab = ['done', 'next'].includes(P.get('g')) ? P.get('g') : 'avail'; if (store.cur) { guideView(); return true; } return false; }
+  if (h === 'all' || P.has('all')) { select('all', 0, false); return true; }
+  if (h === 'guide' || P.has('guide')) { tab = P.get('g') === 'next' ? 'n' : 'q'; select('all', 0, false); return true; }      // старе посилання на гайд
   let ok = true;
   if (P.has('map') && D.maps[P.get('map')]) select('map', P.get('map'), false);
   else if (P.has('out') || h === 'out') select('out', GRPS[P.get('out')] ? P.get('out') : 0, false);
@@ -714,16 +722,15 @@ function applyHash() {
   return ok;
 }
 const navStack = []; let curView = {t: 'list', q: ''};
-const viewName = v => v.t === 'list' ? (v.q.trim() ? `🔍 «${esc(v.q.trim())}»` : 'Усі регіони') : v.t === 'guide' ? 'Гайд квестів' : v.t === 'route' ? 'Маршрут'
+const viewName = v => v.t === 'list' ? (v.q.trim() ? `🔍 «${esc(v.q.trim())}»` : 'Усі регіони') : v.t === 'route' ? 'Маршрут'
   : v.kind === 'r' ? esc(regById[v.id].properties.name) : v.kind === 'z' ? esc(String(v.id).includes(':') ? v.id : zoneById[v.id].properties.n)
-  : v.kind === 'n' ? '👤 ' + esc(npcs.get(v.id).name) : v.kind === 'm' ? (mobs.get(v.id).mine ? '⛏ ' : '👹 ') + esc(mobs.get(v.id).name) : v.kind === 'map' ? esc(D.maps[v.id].name) : v.kind === 'out' ? (v.id || 'Поза світом') : 'Назад';
+  : v.kind === 'n' ? '👤 ' + esc(npcs.get(v.id).name) : v.kind === 'm' ? (mobs.get(v.id).mine ? '⛏ ' : '👹 ') + esc(mobs.get(v.id).name) : v.kind === 'map' ? esc(D.maps[v.id].name) : v.kind === 'out' ? (v.id || 'Поза світом') : v.kind === 'all' ? 'Всі завдання' : 'Назад';
 function pushView(next) {
   if (next.t === 'route' && curView && curView.t === 'route') return; const same = curView && next.t === curView.t && (next.t === 'sel' ? next.kind === curView.kind && next.id === curView.id : next.t === 'list' ? false : true); if (!same && curView) { curView.sy = $('#list').scrollTop; navStack.push(curView); if (navStack.length > 60) navStack.shift(); } }
 function goBack() {
   const v = navStack.pop() || {t: 'list', q: ''};
   curView = v;
   const keep = () => { if (v.sy) { const l = $('#list'); l.scrollTop = v.sy; requestAnimationFrame(() => { l.scrollTop = v.sy; }); } };      // повернення на те саме місце списку, звідки клікнули
-  if (v.t === 'guide') { guideView(); return keep(); }
   if (v.t === 'route') { routeView(); return keep(); }
   if (v.t === 'list') { $('#find').value = v.q; if (!v.q.trim() && curMap) setMap(''); listView(v.q, true); return keep(); }      // «Усі регіони» з локації — повернення на світову мапу
   select(v.kind, v.id, true, true); keep();
@@ -738,7 +745,7 @@ const helloHtml = () => {
 function listView(q = '', fromBack = false) {
   if (!fromBack) curView = {t: 'list', q};
   if (curMap && !q.trim()) return select('map', curMap, false);
-  sel = null; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots(); $('#guidebtn').classList.remove('on');
+  sel = null; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
   q = q.trim().toLowerCase();
   const hit = r => {
     if (!q) return true;
@@ -759,8 +766,7 @@ function listView(q = '', fromBack = false) {
   const cntTxt = c => `${curChar() ? c.d + '/' : ''}${c.n} зав.`;
   const okMark = c => c.all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : '';
   const outC = cntSmall(D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c] && (!q || x.n.toLowerCase().includes(q))));
-  const titleCnt = () => { const ts = D.chains.filter(x => x.standalone).flatMap(x => x.steps.filter(st => st.has_title && (!q || st.game.toLowerCase().includes(q))).map(st => [x.n, st.k])), dn = curChar() ? ts.filter(([n, k]) => isTitleDone(n, k)).length : 0; return {n: ts.length, d: dn, all: !!curChar() && ts.length > 0 && dn === ts.length, titles: true}; };      // окремі титули рахуємо титулами, а не квестами (квести з предметів приховані)
-  const grpRows = Object.keys(GRPS).map(g => [g, g === 'Титули' ? titleCnt() : cntSmall(D.quests.filter(x => x.c === g && x.r == null && !x.mp && (!q || x.n.toLowerCase().includes(q))))]).filter(([, c]) => c.n).map(([g, c]) => `<button class="reg${c.all ? ' alldone' : ''}" data-r="out:${esc(g)}"><b>${okMark(c)}${esc(g)}</b><small>${c.titles ? (curChar() ? c.d + '/' : '') + c.n + ' тит.' : cntTxt(c)}</small></button>`).join('');
+  const grpRows = Object.keys(GRPS).map(g => [g, cntSmall(D.quests.filter(x => x.c === g && x.r == null && !x.mp && (!q || x.n.toLowerCase().includes(q))))]).filter(([, c]) => c.n).map(([g, c]) => `<button class="reg${c.all ? ' alldone' : ''}" data-r="out:${esc(g)}"><b>${okMark(c)}${esc(g)}</b><small>${cntTxt(c)}</small></button>`).join('');
   const mapRows = !q ? Object.entries(D.maps || {}).map(([id, m]) => `<button class="reg${cntSmall(D.quests.filter(x => x.mp === id)).all ? ' alldone' : ''}" data-map="${id}"><b>${okMark(cntSmall(D.quests.filter(x => x.mp === id)))}${esc(m.name)}</b><small>${cntTxt(cntSmall(D.quests.filter(x => x.mp === id)))}</small></button>`).join('') : '';
   // пошук за всім: квести, ціль квесту (моб / що збирати), НПС, титули (назва, ціль, моби)
   let found = '';
@@ -782,14 +788,14 @@ function listView(q = '', fromBack = false) {
     // автоматичні квести кроків титулів (без NPC) шукаються за грою назвою: клік відкриває крок титулу
     const tq = [];
     for (const c of D.chains) for (const st of c.steps) for (const id of st.qid || []) { const x = questById.get(id); if (x && isTitleQ(x) && has(x.n)) tq.push({x, c, st}); }
-    found += sec('Квести кроків титулів', tq.slice(0, 40).map(({x, c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b><i class="ic">⚔</i>${qn(x)}</b><small>титул «${esc(st.game || st.guide || 'крок ' + st.k)}» · ланц. ${c.n} ${esc(c.name)} · крок ${st.k}${isDone(x) ? ' · ✓' : ''}</small></button>`), tq.length);
+    found += sec('Квести кроків титулів', tq.slice(0, 40).map(({x, c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b><i class="ic">⚔</i>${qn(x)}</b><small>титул «${esc(st.game || st.guide || 'крок ' + st.k)}» · ${c.standalone ? '' : 'ланц. ' + c.n + ' '}${esc(c.name)}${c.standalone ? '' : ' · крок ' + st.k}${isDone(x) ? ' · ✓' : ''}</small></button>`), tq.length);
     const ts = [];
     for (const c of D.chains) for (const st of c.steps) {
       const text = [c.name, st.game, st.guide, st.bonus, st.note, ...st.quests, ...st.todo, ...c.complex.map(k => k.name)].join(' ');
       if (has(text)) ts.push({c, st, byName: has(st.game) || has(st.guide) || has(c.name)});
     }
     ts.sort((x, y) => y.byName - x.byName || x.c.n - y.c.n || x.st.k - y.st.k);
-    found += sec('Титули', ts.slice(0, 40).map(({c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b><i class="ic">🏆</i>${esc(st.game || st.guide || 'Проміжний квест')}</b><small>ланц. ${c.n} ${esc(c.name)} · крок ${st.k}</small></button>`), ts.length);
+    found += sec('Титули', ts.slice(0, 40).map(({c, st}) => `<button class="reg" data-title="${c.n}.${st.k}"><b><i class="ic">🏆</i>${esc(st.game || st.guide || 'Проміжний квест')}</b><small>${c.standalone ? '' : 'ланц. ' + c.n + ' '}${esc(c.name)} · крок ${st.k}</small></button>`), ts.length);
   }
   found = found.replace(/class="reg"/g, 'class="reg sr"');
   $('#list').removeAttribute('aria-busy');
@@ -946,6 +952,7 @@ function qfHtml() {
     `<button type="button" class="chipb" data-qf="reset" ${qfOn() ? '' : 'hidden'}>Скинути</button><span class="qfc" id="qfcnt" aria-live="polite"></span></div>`;
 }
 function rerenderQuests() {
+  if (sel && sel.kind === 'all' && tab === 'n' && $('#tab')) { const sc = $('#list').scrollTop; select('all', 0, false, true); $('#list').scrollTop = sc; return; }
   if (!sel || tab !== 'q' || !$('#tab')) return;
   const qs = questsSel(), f = qFilter(qs);
   $('#tab').innerHTML = questsTab(qs) + turnHtml();
@@ -973,6 +980,21 @@ function questsTab(list) {
   // квести, недоступні вибраному персонажу (клас, стать, раса, Рай/Пекло): окремо внизу й тьмяно, у лічильник вкладки не входять
   const foreign = curChar() ? list.filter(x => !availX(x)) : [];
   if (foreign.length) list = list.filter(x => availX(x));
+  if (sel && sel.kind === 'all') {      // категорії без місця на мапі — окремі згорнуті розділи, як у списку «Локації»; решта за рівнями
+    const OUT = 'Інстанси й без місця у світі', catOf = x => x.r == null && !x.mp ? (GRPS[x.c] ? x.c : OUT) : null;
+    const by = new Map(); for (const x of list) { const k = catOf(x); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(x); } }
+    list = list.filter(x => !catOf(x));
+    for (const k of [...Object.keys(GRPS), OUT]) {
+      const xs = by.get(k); if (!xs) continue;
+      let body;
+      if (k === 'Функційні') {
+        const sub = new Map(); for (const x of xs.sort((a, b) => a.n.localeCompare(b.n, 'uk', {numeric: true}) || a.id - b.id)) { const g = funcKind(x); if (!sub.has(g)) sub.set(g, []); sub.get(g).push(x); }
+        body = [...sub].map(([g, ys]) => `<p class="lv">${esc(g)} (${ys.length})</p><ul class="qs">${ys.map(qItem).join('')}</ul>`).join('');
+      } else body = `<ul class="qs">${[...xs].sort((a, b) => effL(a) - effL(b) || a.l - b.l || a.n.localeCompare(b.n, 'uk', {numeric: true})).map(qItem).join('')}</ul>`;
+      const dn = curChar() ? xs.filter(isDone).length : 0;
+      out.push(`<details class="g-band"><summary>${esc(k)} <small>${curChar() && QMODE === 'all' ? dn + '/' : ''}${xs.length} кв.</small></summary>${body}</details>`);
+    }
+  }
   for (const x of list) {
     const lv_ = effL(x), b = lv_ < 1 ? 'Без вимоги рівня' : lv_ < 19 ? `Рівні ${Math.floor(lv_ / 5) * 5 || 1}–${Math.floor(lv_ / 5) * 5 + 4}` : lv_ < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(lv_ / 5) * 5}–${Math.floor(lv_ / 5) * 5 + 4}`;
     if (b !== band) { if (band) out.push('</ul>'); out.push(`<p class="lv">${b}</p><ul class="qs">`); band = b; }
@@ -1025,6 +1047,8 @@ function stepHtml(c, s, zs, par) {
     ((s.mobs || []).length && !Object.keys(s.mk || {}).length ? `<div class="q">Моби: ${s.mobs.map(([n, l]) => `<button class="qlink" data-mob="${esc(n + '|' + (l || 0))}">${esc(n)}${l ? ' ' + l : ''}</button>`).join(', ')}</div>` : '') +
     `<div class="sls">${stepLines(s)}</div></div></li>`;
 }
+const openChains = new Set();
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.chain')) { const n = +d.dataset.cn; if (d.open) openChains.add(n); else openChains.delete(n); } }, true);
 function titlesTab(cs) {
   if (!cs.length) return '<p class="empty">Кроків ланцюжків титулів із гайду тут немає.</p>';
   const zs = new Set(zonesOfSel());
@@ -1040,10 +1064,12 @@ function titlesTab(cs) {
       html += grp.length > 1 ? `<li class="par"><div class="pl">можна в будь-якому порядку</div><ol>${grp.map(x => stepHtml(c, x.s, zs, true)).join('')}</ol></li>` : stepHtml(c, grp[0].s, zs, false);
       i = j;
     }
-    return `<section class="chain"><h3><span class="dot" style="background:${col(c.n)}"></span>Ланцюжок ${c.n}: ${esc(c.name)}${curChar() ? ` <small>${got}/${have.length}</small>` : ''}</h3>` +
+    const fold = sel && sel.kind === 'all';      // у «Всіх завданнях» ланцюжків майже сотня: згорнуті, відкритий стан пам'ятається
+    const h3 = `<h3><span class="dot" style="background:${col(c.n)}"></span>${c.standalone ? '' : `Ланцюжок ${c.n}: `}${esc(c.name)}${curChar() ? ` <small>${got}/${have.length}</small>` : ''}</h3>`;
+    return (fold ? `<details class="chain" data-cn="${c.n}"${openChains.has(c.n) ? ' open' : ''}><summary>${h3}</summary>` : `<section class="chain">${h3}`) +
       (c.note.length ? `<p class="note">${c.note.map(esc).join(' ')}</p>` : '') +
       c.complex.map(x => `<p class="comp">Збірний титул: <b>${esc(x.name)}</b>${x.bonus ? ' · ' + esc(x.bonus) : ''}</p>`).join('') +
-      `<ol>${html}</ol></section>`;
+      `<ol>${html}</ol>${fold ? '</details>' : '</section>'}`;
   }).join('');
   return out || `<p class="empty">${QMODE === 'done' ? 'Отриманих титулів тут ще немає.' : 'Усі титули тут отримано.'}</p>`;
 }
@@ -1067,16 +1093,18 @@ function turnHtml() {   // у картці НПС: квести, які тут �
 }
 function select(kind, id, focus, fromBack = false) {
   curQuest = 0; curStep = '';
-  if (window.sheetTo && kind !== 'guide' && !fromBack) sheetTo(1, true);
+  if (window.sheetTo && kind !== 'all' && !fromBack) sheetTo(1, true);
   if (!fromBack) { pushView({t: 'sel', kind, id}); curView = {t: 'sel', kind, id}; }
   // потрібна карта: НПС / моб / локація — своя, зони, регіони й «поза світом» — світова
   const need = kind === 'n' ? (npcs.get(id).mp || '') : kind === 'm' ? (mobs.get(id).mp || '') : kind === 'map' ? id : kind === 'z' && String(id).includes(':') ? String(id).split(':')[0] : kind === 'r' || kind === 'z' || kind === 'out' ? '' : curMap;
   if (need !== curMap) setMap(need);
-  sel = {kind, id}; $('#guidebtn').classList.remove('on'); restyle(); qMarks.clearLayers();
+  sel = {kind, id}; restyle(); qMarks.clearLayers();
   const qs = questsSel(), cs = chainsSel();
   if (!cs.length && tab === 't') tab = 'q';
+  if (tab === 'n' && kind !== 'all') tab = 'q';
   let head;
-  if (kind === 'out' && id) head = `<h2>${esc(id)}</h2><p class="zones">${esc(GRPS[id] || '')}</p>`;
+  if (kind === 'all') head = `<h2>Всі завдання</h2><p class="zones">Усі квести сайту за рівнями. Ланцюжки титулів — у вкладці «Титули».</p>`;
+  else if (kind === 'out' && id) head = `<h2>${esc(id)}</h2><p class="zones">${esc(GRPS[id] || '')}</p>`;
   else if (kind === 'out') head = `<h2>Поза головним світом</h2><p class="zones">Завдання, у яких NPC і цілі — в інстансах або без місця на мапі світу.</p>`;
   else if (kind === 'r') {
     const p = regById[id].properties;
@@ -1099,13 +1127,14 @@ function select(kind, id, focus, fromBack = false) {
     head = `<h2>${esc(p.n)}</h2>`;
   }
   const backTxt = '← ' + viewName(navStack.length ? navStack[navStack.length - 1] : {t: 'list', q: ''});
-  $('#list').innerHTML = `<button class="lnk" id="back">${backTxt}</button>` + head +
-    `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${qCounts(qs).a})</button>` +
-    `<button role="tab" aria-selected="${tab === 't'}" data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${tCounts(cs).a})</button></div>` +
-    (tab === 'q' ? qfHtml() : tfHtml(cs)) +
-    `<div id="tab">${tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
+  $('#list').innerHTML = (kind === 'all' ? '' : `<button class="lnk" id="back">${backTxt}</button>`) + head +
+    `<div class="tabs${kind === 'all' ? ' noback' : ''}" role="tablist"><button role="tab" aria-selected="${tab === 'q'}" data-t="q" class="${tab === 'q' ? 'on' : ''}">Завдання (${qCounts(qs).a})</button>` +
+    `<button role="tab" aria-selected="${tab === 't'}" data-t="t" class="${tab === 't' ? 'on' : ''}"${cs.length ? '' : ' disabled'}>Титули (${tCounts(cs).a})</button>` +
+    (kind === 'all' ? `<button role="tab" aria-selected="${tab === 'n'}" data-t="n" class="${tab === 'n' ? 'on' : ''}">Що далі</button>` : '') + `</div>` +
+    (tab === 'n' ? '' : tab === 'q' ? qfHtml() : tfHtml(cs)) +
+    `<div id="tab">${tab === 'n' ? nextTabHtml() : tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
   if (tab === 'q' && qfOn()) { const n = $('#qfcnt'); if (n) n.textContent = `показано ${qFilter(qs).length} з ${qs.length}`; }
-  drawMarks(tab === 'q' ? qFilter(qs) : qs, cs);
+  if (kind === 'all') marks.clearLayers(); else drawMarks(tab === 'q' ? qFilter(qs) : qs, cs);      // у «Всіх завданнях» тисячі квестів: точки на мапі не малюємо
   selMob = [];
   if (kind === 'm') for (const p of mobs.get(id).pts) {     // вибраний моб: яскрава точка з білим ободом (фонові точки при цьому тьмяніють)
     const mine = mobs.get(id).mine, ll = toLL(p), r = mobR(true);
@@ -1324,7 +1353,6 @@ function markStep(li) {
 }
 
 // --- гайд квестів персонажа: доступні / виконані, за рівнями, ланцюги гілками, поради по спільних мобах
-let guideTab = 'avail';
 const gbandKey = l => l < 5 ? 1 : Math.floor(l / 5) * 5;
 const gband = k => k === 1 ? 'Рівні 1–4' : `Рівні ${k}–${k + 4}`;
 // функційні квести (розширення складу / гардероба / клітки вихованців / сумок тощо): окремо, але кожен рахується в залік
@@ -1401,25 +1429,26 @@ let NEXT_SORT = 'n';      // «Що далі»: групи за кількіст
 function nextHtml(m) {
   const c = m.c, p = progress(c), need = p.next ? p.next - p.done : 0;
   const reach = new Set(); for (const r of m.roots) for (const y of treeNodes(m, r)) reach.add(y);      // лише те, що гра реально пропонує (є видавець або ланцюг від нього)
-  const cand = [...reach, ...m.funcs].filter(x => QK.has(x.id) && !isTitleQ(x) && !isDone(x) && m.state(x) === 'ok');
-  const lockedN = [...reach, ...m.funcs].filter(x => QK.has(x.id) && !isTitleQ(x) && !isDone(x) && m.state(x) === 'lock').length;     // відкриються після виконання попередніх
+  const cand = [...reach, ...m.funcs].filter(x => QK.has(x.id) && !onlyTitleQ(x) && !isTitleQ(x) && !isDone(x) && m.state(x) === 'ok');
+  const lockedN = [...reach, ...m.funcs].filter(x => QK.has(x.id) && !onlyTitleQ(x) && !isTitleQ(x) && !isDone(x) && m.state(x) === 'lock').length;     // відкриються після виконання попередніх
   const groups = new Map();
   for (const x of cand) {
-    const key = x.mp ? 'm:' + x.mp : x.r != null ? 'r:' + x.r : 'o';
-    if (!groups.has(key)) groups.set(key, {key, name: x.mp ? D.maps[x.mp].name + ' (окрема локація)' : x.r != null ? regById[x.r].properties.name : 'Без місця на мапі світу', xs: []});
+    const lk = gbandKey(m.eff.get(x.id) ?? x.l);
+    const key = NEXT_SORT === 'l' ? 'l:' + lk : x.mp ? 'm:' + x.mp : x.r != null ? 'r:' + x.r : 'o';
+    if (!groups.has(key)) groups.set(key, {key, lk, name: NEXT_SORT === 'l' ? gband(lk) : x.mp ? D.maps[x.mp].name + ' (окрема локація)' : x.r != null ? regById[x.r].properties.name : 'Без місця на мапі світу', xs: []});
     groups.get(key).xs.push(x);
   }
   for (const g of groups.values()) g.exp = g.xs.reduce((s2, x) => s2 + (x.e || 0), 0);
-  const gl = [...groups.values()].sort((a, b) => NEXT_SORT === 'e' ? b.exp - a.exp || b.xs.length - a.xs.length : b.xs.length - a.xs.length || b.exp - a.exp);
+  const gl = [...groups.values()].sort((a, b) => NEXT_SORT === 'l' ? a.lk - b.lk : NEXT_SORT === 'e' ? b.exp - a.exp || b.xs.length - a.xs.length : b.xs.length - a.xs.length || b.exp - a.exp);
   for (const g of gl) g.xs.sort((a, b) => (a.g || '').localeCompare(b.g || '', 'uk') || m.eff.get(a.id) - m.eff.get(b.id) || a.id - b.id);     // квести одного NPC поруч
   let acc = 0; const batch = new Set();
   for (const g of gl) { if (need > 0 && acc >= need) break; batch.add(g.key); acc += g.xs.length; }
   const batchIds = gl.filter(g => batch.has(g.key)).flatMap(g => g.xs).filter(x => !x.mp).map(x => x.id);
   const accExp = gl.filter(g => batch.has(g.key)).reduce((s2, g) => s2 + g.exp, 0), allExp = gl.reduce((s2, g) => s2 + g.exp, 0);
-  const sortBar = `<div class="qf"><span>Групи:</span><button type="button" class="chipb${NEXT_SORT === 'n' ? ' on' : ''}" data-ns="n">за кількістю квестів</button><button type="button" class="chipb${NEXT_SORT === 'e' ? ' on' : ''}" data-ns="e">за досвідом</button></div>`;
+  const sortBar = `<div class="qf"><span>Групи:</span><button type="button" class="chipb${NEXT_SORT === 'n' ? ' on' : ''}" data-ns="n">за кількістю квестів</button><button type="button" class="chipb${NEXT_SORT === 'e' ? ' on' : ''}" data-ns="e">за досвідом</button><button type="button" class="chipb${NEXT_SORT === 'l' ? ' on' : ''}" data-ns="l">за рівнем</button></div>`;
   const head = sortBar + (need > 0
-    ? `<p class="g-stats">До нагороди за <b>${p.next}</b> лишилось <b>${need}</b> завдань. Доступно зараз <b>${cand.length}</b> у ${gl.length} регіонах${cand.length < need ? ` — цього замало: ще <b>${p.locked}</b> відкриються з рівнем і <b>${lockedN}</b> після попередніх квестів у ланцюгах` : ''}.` +
-      ` Рекомендована пачка: <b>${[...batch].length}</b> ${NEXT_SORT === 'e' ? 'найвигідніших за досвідом' : 'найбільших'} регіонів, <b>${acc}</b> квестів${accExp ? ` ≈ ${fmtN(accExp)} досвіду` : ''}. Усі доступні квести разом дають ≈ ${fmtN(allExp)} досвіду.</p>`
+    ? `<p class="g-stats">До нагороди за <b>${p.next}</b> лишилось <b>${need}</b> завдань. Доступно зараз <b>${cand.length}</b> у ${gl.length} ${NEXT_SORT === 'l' ? 'групах за рівнем' : 'регіонах'}${cand.length < need ? ` — цього замало: ще <b>${p.locked}</b> відкриються з рівнем і <b>${lockedN}</b> після попередніх квестів у ланцюгах` : ''}.` +
+      ` Рекомендована пачка: <b>${[...batch].length}</b> ${NEXT_SORT === 'e' ? 'найвигідніших за досвідом' : NEXT_SORT === 'l' ? 'найнижчих за рівнем' : 'найбільших'} груп, <b>${acc}</b> квестів${accExp ? ` ≈ ${fmtN(accExp)} досвіду` : ''}. Усі доступні квести разом дають ≈ ${fmtN(allExp)} досвіду.</p>`
     : `<p class="g-stats">Усі нагороди до ${MAXQ} вже отримано. Доступно зараз ще <b>${cand.length}</b> завдань (≈ ${fmtN(allExp)} досвіду).</p>`);
   const act = batchIds.length ? `<div class="cact"><button class="pri" data-pinset="${batchIds.join(',')}" data-opt="1">📌 Закріпити пачку (${batchIds.length}) у маршрут</button></div>` : '';
   const sec = gl.map(g => {
@@ -1429,85 +1458,23 @@ function nextHtml(m) {
   }).join('');
   return head + act + (sec || '<p class="empty">Зараз нічого не доступно: або все виконано, або решта чекає рівня чи попередніх квестів.</p>');
 }
-function gTree(m, x, show) {
-  const all = []; const walk = (y, d) => { all.push([y, d]); for (const k of m.kids.get(y.id) || []) walk(k, d + 1); }; walk(x, 0);
-  if (all.length === 1) return gRow(m, x);
-  const done = all.filter(([y]) => isDone(y)).length, lv = all.map(([y]) => m.eff.get(y.id));
-  const open = all.some(([y]) => m.state(y) === 'ok');
-  const rows = all.map(([y, d], i) => gRow(m, y, i + 1, d)).join('');
-  return `<li><details class="g-chain"${open ? ' open' : ''}><summary>⛓ Ланцюг «${esc(x.n)}» <small>${all.length} ${all.length < 5 ? 'квести' : 'квестів'} · рівні ${Math.min(...lv)}${Math.max(...lv) > Math.min(...lv) ? '–' + Math.max(...lv) : ''} · виконано ${done}/${all.length}</small></summary><ul class="g">${rows}</ul></details></li>`;
-}
-// згорнуті групи гайда малюються ліниво, при розкритті: вузлів у DOM втричі менше
-const GLAZY = new Map(); let GLN = 0;
-document.addEventListener('toggle', e => {
-  const d = e.target;
-  if (d.open && d.dataset && d.dataset.lazy) { const id = d.dataset.lazy, f = GLAZY.get(id); delete d.dataset.lazy; GLAZY.delete(id); if (f) d.insertAdjacentHTML('beforeend', f()); }
-}, true);
-function guideView() {
-  GLAZY.clear();
-  if (!(curView && curView.t === 'guide')) { pushView({t: 'guide'}); curView = {t: 'guide'}; }
-  sel = {kind: 'guide', id: guideTab}; restyle(); marks.clearLayers(); qMarks.clearLayers(); refreshNpcDots();
-  $('#guidebtn').classList.add('on');
+// модель для «Що далі»: квести персонажа + моби, що повторюються (позначка в рядку квесту)
+function nextTabHtml() {
   const m = guideModel();
-  if (!m) { $('#list').innerHTML = '<p class="empty">Створіть персонажа (кнопка вгорі), щоб побачити його квести.</p>'; return; }
-  // моби, що повторюються: квести й кроки титулів з однаковим мобом
-  m.mobCount = new Map(); const mobQ = new Map(), mobS = new Map();
-  for (const x of m.nodes) if (!isDone(x)) for (const g of x.m) { const k = (x.mp ? x.mp + ':' : '') + g[0] + '|' + g[1]; m.mobCount.set(k, (m.mobCount.get(k) || 0) + 1); if (!mobQ.has(k)) mobQ.set(k, []); mobQ.get(k).push(x); }
-  for (const [k, list] of stepsOfMob) for (const [c, st] of list) if (st.has_title && !isTitleDone(c.n, st.k)) { m.mobCount.set(k, (m.mobCount.get(k) || 0) + 1); if (!mobS.has(k)) mobS.set(k, []); mobS.get(k).push([c, st]); }
-  if (guideTab === 'next') {
-    $('#list').innerHTML = progressHtml(m.c) + `<div class="tabs" role="tablist"><button data-g="avail">Доступні</button><button data-g="done">Виконані</button><button data-g="next" class="on">Що далі</button></div>` + nextHtml(m);
-    syncHash(); return;
-  }
-  const avail = guideTab === 'avail';
-  const fshow = x => avail ? !isDone(x) : isDone(x);
-  const show = x => avail ? !isDone(x) : isDone(x);
-  const trees = m.roots.map(r => ({r, nodes: treeNodes(m, r)})).filter(t => t.nodes.some(show));
-  const levelOf = t => Math.min(...t.nodes.filter(show).map(x => m.eff.get(x.id)));
-  const bands = new Map();
-  for (const t of trees) { const k = gbandKey(levelOf(t)); if (!bands.has(k)) bands.set(k, []); bands.get(k).push(t); }
-  const stats = {ok: 0, lock: 0, high: 0, done: 0};
-  const vis = new Set(); for (const r of m.roots) for (const y of treeNodes(m, r)) vis.add(y);
-  for (const x of [...vis, ...m.funcs]) stats[m.state(x)]++;
-  // поради: моби, що повторюються — у діапазоні найвищого рівня квестів групи
-  const tips = new Map();
-  for (const [k, qs] of mobQ) {
-    const steps = mobS.get(k) || [];
-    if (qs.length + steps.length < 2) continue;
-    const mob = mobs.get(k), top = Math.max(...qs.map(x => m.eff.get(x.id)));
-    const blocked = qs.filter(x => m.state(x) === 'lock');
-    let txt = `${qs.length} квест${qs.length > 1 ? 'и' : ''}${steps.length ? ' + ' + steps.length + ' крок(и) титулів' : ''}: ` +
-      qs.map(x => `<button class="qlink" data-goto="${x.id}">${qn(x)}</button>`).join(', ') +
-      (steps.length ? ' · ⚔ ' + titleBtns(steps, 3) : '');
-    txt += blocked.length
-      ? `<br>⏳ Не беріть усе одразу: ${blocked.map(x => `«${esc(x.n)}» відкриється після «${esc(m.blockers(x).map(a => a[1]).join('», «'))}»`).join('; ')} — виконайте їх першими, щоб вбити моба один раз.`
-      : '<br>✅ Усі доступні — беріть їх одночасно й бийте моба один раз.';
-    const b = gbandKey(top); if (!tips.has(b)) tips.set(b, []);
-    tips.get(b).push(`<p>🎯 <button class="qlink" data-mob="${esc(k)}">${esc(mob ? mob.name + (mob.level ? ' ' + mob.level : '') : k)}</button> — ${txt}</p>`);
-  }
-  const keys = [...bands.keys()].sort((a, b) => a - b);
-  const out = [progressHtml(m.c), `<div class="tabs"><button data-g="avail" class="${avail ? 'on' : ''}">Доступні</button><button data-g="done" class="${avail ? '' : 'on'}">Виконані (${stats.done})</button><button data-g="next">Що далі</button></div>`,
-    `<p class="g-stats">${esc(m.c.name)} · ${m.lvl} рівень · можна брати: <b>${stats.ok}</b> · заблоковано: ${stats.lock} · вищі рівні: ${stats.high} · виконано: ${stats.done}</p>`];
-  const fl = m.funcs.filter(fshow);
-  if (fl.length) {
-    const grp = new Map(); for (const x of fl) { const g = funcKind(x); if (!grp.has(g)) grp.set(g, []); grp.get(g).push(x); }
-    out.push(`<details class="g-band"${avail ? '' : ''}><summary>⚙ Функційні та без місця<small>${fl.length} з ${m.funcs.length} · кожен рахується в залік окремо</small></summary>` +
-      [...grp].map(([g, xs]) => `<p class="g-sub"><b>${g}</b> (${xs.length})</p><ul class="g">${xs.sort((a, b) => m.forder.get(a.id).localeCompare(m.forder.get(b.id), 'uk')).map(x => gRow(m, x)).join('')}</ul>`).join('') + '</details>');
-  }
-  for (const k of keys) {
-    const ts = bands.get(k).sort((a, b) => levelOf(a) - levelOf(b) || placeOf(a.r).localeCompare(placeOf(b.r), 'uk') || a.r.n.localeCompare(b.r.n, 'uk'));
-    const cnt = ts.reduce((s2, t) => s2 + t.nodes.filter(show).length, 0), lo = Math.min(...ts.map(levelOf));
-    const open = avail ? lo <= m.lvl && lo >= m.lvl - 9 : false;
-    const body = () => (avail && tips.has(k) ? `<details class="g-tip"><summary>🎯 Поради по мобах (${tips.get(k).length})</summary>${tips.get(k).join('')}</details>` : '') +
-      `<ul class="g">${ts.map(t => gTree(m, t.r, show)).join('')}</ul>`;
-    if (open) out.push(`<details class="g-band" open><summary>${gband(k)}<small>${cnt} завд.</small></summary>${body()}</details>`);
-    else { const id = 'gl' + (++GLN); GLAZY.set(id, body); out.push(`<details class="g-band" data-lazy="${id}"><summary>${gband(k)}<small>${cnt} завд.</small></summary></details>`); }      // згорнута група малюється при розкритті
-  }
-  if (!keys.length) out.push(`<p class="empty">${avail ? 'Усе виконано або недоступне цьому персонажу.' : 'Виконаних квестів поки немає — відмічайте їх галочками.'}</p>`);
-  $('#list').innerHTML = out.join('');
-  syncHash();
+  if (!m) return '<p class="empty">Створіть персонажа (кнопка вгорі), щоб побачити, що закривати далі.</p>';
+  m.mobCount = new Map();
+  for (const x of m.nodes) if (!isDone(x)) for (const g of x.m) { const k = (x.mp ? x.mp + ':' : '') + g[0] + '|' + g[1]; m.mobCount.set(k, (m.mobCount.get(k) || 0) + 1); }
+  for (const [k, list] of stepsOfMob) for (const [c, st] of list) if (st.has_title && !isTitleDone(c.n, st.k)) m.mobCount.set(k, (m.mobCount.get(k) || 0) + 1);
+  return progressHtml(m.c) + nextHtml(m);
 }
+$('#ptabs').addEventListener('click', e => {      // верхні вкладки панелі: «Локації» (регіони, пошук) і «Всі завдання» (усі квести за рівнями, титули, що далі)
+  const t = e.target.closest('[data-pt]'); if (!t || !D) return;
+  setPanel(true);
+  if (t.dataset.pt === 'all') { if (sel && sel.kind === 'all') return; if (curMap) setMap(''); return select('all', 0, false); }
+  if (!sel || sel.kind !== 'all') return;
+  navStack.length = 0; listView($('#find').value);
+});
 $('#routebtn').onclick = () => { setPanel(true); if (sel && sel.kind === 'route') return listView($('#find').value); if (curMap) setMap(''); routeView(); };
-$('#guidebtn').onclick = () => { setPanel(true); if (!store.cur) { $('#charbtn').click(); return; } if (sel && sel.kind === 'guide') return listView($('#find').value); if (curMap) setMap(''); guideView(); };
 
 // --- події панелі
 // останні пошуки: зберігаються після Enter або кліку по результату, показуються над списком регіонів
@@ -1521,7 +1488,7 @@ const recentHtml = () => { const r = recentGet(); return r.length ? `<p class="r
 $('#find').addEventListener('keydown', e => { if (e.key === 'Enter') recentSave($('#find').value); });
 $('#list').addEventListener('click', e => { if ($('#find').value.trim().length >= 2 && e.target.closest('button[data-goto],button[data-npc],button[data-mob],button[data-title],button[data-r],button[data-map]')) recentSave($('#find').value); }, true);
 $('#find').addEventListener('input', e => { navStack.length = 0; listView(e.target.value); });
-const refresh = () => { setMe(); updateChar(); if (!D) return; if (sel && sel.kind === 'guide') return guideView(); if (sel && sel.kind === 'route') return routeView(); if (sel) select(sel.kind, sel.id, false); else listView($('#find').value); };
+const refresh = () => { setMe(); updateChar(); if (!D) return; if (sel && sel.kind === 'route') return routeView(); if (sel) select(sel.kind, sel.id, false); else listView($('#find').value); };
 $('#list').addEventListener('input', e => { if (e.target.id === 'qfFrom' || e.target.id === 'qfTo') { QF[e.target.id === 'qfFrom' ? 'from' : 'to'] = e.target.value; try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {} rerenderQuests(); } });
 $('#list').addEventListener('change', e => { if (e.target.id === 'showItem') { showItem = e.target.checked; select(sel.kind, sel.id, false); } });
 $('#list').addEventListener('click', e => {
@@ -1533,7 +1500,7 @@ $('#list').addEventListener('click', e => {
     const li = e.target.closest('li'), id = li.dataset.q;
     if (e.target.checked) c.q[id] = 1; else delete c.q[id];
     li.classList.toggle('done', e.target.checked); saveStore(); updateChar();
-    if (sel && sel.kind === 'guide') { const sc = $('#list').scrollTop; guideView(); $('#list').scrollTop = sc; return; }
+    if (sel && sel.kind === 'all' && tab === 'n') { const sc = $('#list').scrollTop; select('all', 0, false, true); $('#list').scrollTop = sc; return; }
     if (sel) {   // виконання відкриває наступні квести й змінює порядок: перебудовуємо список, зберігаючи прокрутку й відкритий квест
       const sc = $('#list').scrollTop, was = curQuest;
       marks.clearLayers(); rerenderQuests();
@@ -1575,7 +1542,7 @@ $('#list').addEventListener('click', e => {
     else if (a === 'clear') PINS = [];
     savePins(); return routeView();
   }
-  if (t.dataset.ns) { NEXT_SORT = t.dataset.ns; return guideView(); }
+  if (t.dataset.ns) { NEXT_SORT = t.dataset.ns; const sc = $('#list').scrollTop; select('all', 0, false, true); $('#list').scrollTop = sc; return; }
   if (t.dataset.rq) { $('#find').value = t.dataset.rq; navStack.length = 0; return listView(t.dataset.rq); }
   if (t.dataset.hello) {
     try { localStorage.setItem(HELLO_KEY, '1'); } catch (er) {}
@@ -1592,7 +1559,6 @@ $('#list').addEventListener('click', e => {
   }
   if (t.id === 'back') return goBack();
   if (t.dataset.map) return select('map', t.dataset.map, false);
-  if (t.dataset.g) { guideTab = t.dataset.g; return guideView(); }
   if (t.dataset.npc) { e.stopPropagation(); return select('n', t.dataset.npc, true); }
   if (t.dataset.mob) { e.stopPropagation(); return select('m', t.dataset.mob, true); }
   if (t.dataset.title) { e.stopPropagation(); return gotoTitle(t.dataset.title); }
@@ -2090,7 +2056,7 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   fetch('trees.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {}).then(t => {      // дерева підквестів підвантажуємо після основних даних
     // підквест із NPC здачі, що просить ті самі предмети, які вже збирали раніше в цьому квесті, — це здача зібраного («Доставка»), а не нове збирання
     for (const r of Object.values(t)) { const got = new Set(); (function w(n) { for (const g of n.g || []) if (g[0] === 'i') { if (n.a && got.has(g[1])) g[0] = 'h'; else got.add(g[1]); } (n.c || []).forEach(w); })(r); }
-    TREES = t; if (sel && sel.kind === 'guide') guideView(); else if (sel) select(sel.kind, sel.id, false);
+    TREES = t; if (sel) select(sel.kind, sel.id, false);
   }).catch(() => {});
   QK = new Map(D.quests.filter(x => x.k === true).map(x => [x.id, x]));
   recount();
