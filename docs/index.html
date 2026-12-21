@@ -469,7 +469,7 @@ const GAME_ORDER = {'Фатальне Місто': 2, 'Гора-Мурашник
   'Персиковий док': 53, 'Туманна чаща': 54, 'Море Невідомості': 57, 'Гори Мрійників': 58, 'Схил Юй-Вана': 60, 'Безпечний шлях': 62, 'Поле кісток': 67,
   'Острів Рваних Хмар': 69, 'Прокляте море': 70, 'Острів Розбитої Мрії': 71, 'Острів Ув’язнених': 72, 'Долина ілюзій': 74};
 const titleBtns = (list, max = 3) => list.slice(0, max).map(([c, st]) => `<button class="qlink" data-title="${c.n}.${st.k}">${esc(st.game || st.guide || 'крок ' + st.k)}</button>`).join(', ');
-const isDaily = x => x.c === 'Щоденні';
+const isDaily = x => x.c === 'Щоденні' || x.c === 'Подія';      // щоденні й івенти (наприклад «Книга наставників»): не рахуються, поки не виконані
 const isHid = x => !showItem && (!!x.src || isDaily(x));      // не рахуються: квести з предметів і щоденні — сховані, поки не ввімкнути галочку
 let showItem = false;  // квести, що беруться з предмета («Оригінал», «Оракул»…), — сховані
 
@@ -891,7 +891,7 @@ function rerenderTitles() {
 function questsTab(list) {
   const total = list.length; list = qFilter(list);
   const nItem = questsAll().filter(x => x.src || isDaily(x)).length;
-  const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Щоденні й квести з предметів (${nItem}) — не рахуються в лічильник («Нагорода Добру, Кара Злу», «Оригінал», «Оракул» тощо)</label>` : '';
+  const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Івенти, щоденні й квести з предметів (${nItem}) — не рахуються в лічильник («Книга наставників», «Нагорода Добру, Кара Злу», «Оригінал», «Оракул» тощо)</label>` : '';
   if (!list.length && total && curChar() && !(QF.from !== '' || QF.to !== '')) {
     const c = curChar(), done = questsAll().filter(isDone).length, na = questsAll().filter(x => !isDone(x) && !availX(x)).length;
     return opt + (QMODE === 'avail' ? `<p class="empty">Доступних завдань немає.${done ? ` Виконано: ${done}.` : ''}${na ? ` Ще ${na} недоступні зараз (рівень, клас, стать, культивація чи попередній квест) — вони з’являться, коли стануть доступні.` : ''}</p>` : '<p class="empty">Виконаних завдань тут ще немає.</p>');
