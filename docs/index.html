@@ -311,6 +311,15 @@ L.TileLayer.PW.include({
 });
 L.tileLayer = (u, o) => new L.TileLayer.PW(u, o);
 const isMob = () => innerWidth <= 760;
+// межі, за які мапу не можна тягнути: основа + запас; з боку панелі додаємо її ширину (висоту на телефоні), щоб можна було відтягнути мапу
+// й побачити те, що закрито панеллю
+let baseB = null, basePad = .15;
+function setBase(b, pad) { baseB = b; basePad = pad; applyMaxBounds(); }
+function applyMaxBounds() {
+  if (!baseB) return;
+  const b = baseB.pad(basePad), pp = panelPad(), k = Math.pow(2, map._loaded ? map.getZoom() : -2);      // до першого показу мапи масштаб невідомий
+  map.setMaxBounds(L.latLngBounds([b.getSouth() - pp[1] / k, b.getWest()], [b.getNorth(), b.getEast() + pp[0] / k]));
+}
 const panelPad = () => document.body.classList.contains('closed') ? [0, 0] : isMob() ? [0, Math.round($('aside').getBoundingClientRect().height)] : [500, 0];
 const map = L.map('map', {crs: L.CRS.Simple, minZoom: -5, maxZoom: 1, zoomSnap: 0.25, zoomDelta: 0.5,
   wheelPxPerZoomLevel: 90, renderer: L.canvas({padding: 0.6, tolerance: L.Browser.mobile ? 12 : 3}), attributionControl: false, boxZoom: false});
@@ -1622,11 +1631,11 @@ function setMap(id) {
     instLabels = L.layerGroup((m.zones || []).filter(f => f.properties.a >= 40000).map(f =>
       L.marker([f.properties.lz, f.properties.lx], {icon: icon('lb z', esc(f.properties.n)), interactive: false, keyboard: false})));
     const vb = L.latLngBounds(m.view || m.bounds);        // територія локацій (решта карти не показується)
-    map.setMaxBounds(vb.pad(.25)); map.fitBounds(vb.pad(.03), padView());
+    setBase(vb, .25); map.fitBounds(vb.pad(.03), padView());
   } else {
     $('#basesel').hidden = true;
     worldTiles.forEach(l => l.addTo(map)); zoneLayer.addTo(map);
-    const b = L.latLngBounds(D.bounds); map.setMaxBounds(b.pad(.15)); map.fitBounds(b, padView());
+    const b = L.latLngBounds(D.bounds); setBase(b, .15); map.fitBounds(b, padView());
   }
   $('#mapsel').value = id;
   npcDots.clearLayers(); npcDotList.length = 0; buildNpcDots(); refreshNpcDots();
@@ -1634,7 +1643,7 @@ function setMap(id) {
 }
 
 // --- панель: ховається, щоб мапа була на весь екран
-const setPanel = open => { document.body.classList.toggle('closed', !open); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
+const setPanel = open => { document.body.classList.toggle('closed', !open); applyMaxBounds(); try { localStorage.setItem('panel', open ? '1' : '0'); } catch (e) {} };
 $('#hide').onclick = () => setPanel(false);
 $('#desel').onclick = clearSelection;
 { // тема: за замовчуванням — як у системі
@@ -2001,7 +2010,7 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   $('#mapsel').hidden = !Object.keys(D.maps || {}).length;
   $('#basesel').onchange = e => { baseMode = e.target.value; try { localStorage.setItem('pw-base', baseMode); } catch (err) {} applyBase(); };
   $('#mapsel').onchange = e => { setMap(e.target.value); if (e.target.value) select('map', e.target.value, false); else listView($('#find').value); };
-  map.setMaxBounds(b.pad(.15));
+  setBase(b, .15);
   map.fitBounds(b, {paddingTopLeft: [0, 60], paddingBottomRight: panelPad()});
   for (const f of D.zones) zoneById[f.properties.id] = f;
   for (const mm of Object.values(D.maps || {})) for (const f of mm.zones || []) zoneById[f.properties.id] = f;
@@ -2025,7 +2034,7 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
     L.marker([p.lz, p.lx], {icon: icon('lb z', esc(p.n)), interactive: false, keyboard: false}).addTo(zoneLabels);
   }
   D.regions.sort((a, b) => (b.properties.chains.length > 0) - (a.properties.chains.length > 0) || (a.properties.chains[0] ?? 99) - (b.properties.chains[0] ?? 99) || a.properties.name.localeCompare(b.properties.name, 'uk'));
-  map.on('zoomend', restyle); applyCfg();
+  map.on('zoomend', restyle); map.on('zoomend', applyMaxBounds); addEventListener('resize', applyMaxBounds); applyCfg();
   drawRoute();
   importLinkFromHash().then(() => { if (!applyHash()) listView(); });
   addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) importLinkFromHash().then(refresh); else applyHash(); });
