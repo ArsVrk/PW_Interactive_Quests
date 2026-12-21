@@ -753,9 +753,10 @@ function listView(q = '', fromBack = false) {
   if (q.length >= 2) {
     const has = t => String(t ?? '').toLowerCase().includes(q);
     const where = x => x.mp ? D.maps[x.mp].name : x.z != null ? zoneById[x.z].properties.n : x.r != null ? regById[x.r].properties.name : 'поза світом';
-    const qrow = (x, extra) => `<button class="reg" data-goto="${x.id}"><b><i class="ic">📜</i>${qn(x)}</b><small>${extra ? esc(extra) + ' · ' : ''}${x.l} · ${esc(x.g || 'авто')} · ${esc(where(x))}</small></button>`;
+    const qrow = (x, extra) => `<button class="reg" data-goto="${x.id}"><b><i class="ic">📜</i>${qn(x)}</b><small>${extra ? esc(extra) + ' · ' : ''}№${x.id} · ${x.l} · ${esc(x.g || 'авто')} · ${esc(where(x))}</small></button>`;
     const sec = (title, rows, total) => rows.length ? `<p class="sep">${title} (${rows.length}${total > rows.length ? '+' : ''})</p>` + rows.join('') : '';
-    const byName = D.quests.filter(x => !isTitleQ(x) && has(x.n)).sort((x, y) => x.l - y.l);
+    const qid = q.replace(/^[#№]/, '');      // пошук за номером квеста: 25361 або #25361 (знаходить і кроки титулів)
+    const byName = D.quests.filter(x => (!isTitleQ(x) && has(x.n)) || String(x.id) === qid).sort((x, y) => x.l - y.l);
     const goalHit = x => { const m = x.m.find(m => has(m[0])), i = x.i.find(i => has(i[0])); return m ? 'моб: ' + m[0] : i ? 'збір: ' + i[0] : ''; };
     const byGoal = D.quests.filter(x => !isTitleQ(x) && !has(x.n) && goalHit(x)).sort((x, y) => x.l - y.l);
     const ns = [...npcs.values()].filter(n => has(n.name));
