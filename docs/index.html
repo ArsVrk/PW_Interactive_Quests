@@ -452,6 +452,8 @@ const GAME_ORDER = {'Фатальне Місто': 2, 'Гора-Мурашник
   'Персиковий док': 53, 'Туманна чаща': 54, 'Море Невідомості': 57, 'Гори Мрійників': 58, 'Схил Юй-Вана': 60, 'Безпечний шлях': 62, 'Поле кісток': 67,
   'Острів Рваних Хмар': 69, 'Прокляте море': 70, 'Острів Розбитої Мрії': 71, 'Острів Ув’язнених': 72, 'Долина ілюзій': 74};
 const titleBtns = (list, max = 3) => list.slice(0, max).map(([c, st]) => `<button class="qlink" data-title="${c.n}.${st.k}">${esc(st.game || st.guide || 'крок ' + st.k)}</button>`).join(', ');
+const isDaily = x => x.c === 'Щоденні';
+const isHid = x => !showItem && (!!x.src || isDaily(x));      // не рахуються: квести з предметів і щоденні — сховані, поки не ввімкнути галочку
 let showItem = false;  // квести, що беруться з предмета («Оригінал», «Оракул»…), — сховані
 
 // --- вибірка за зоною / регіоном
@@ -491,7 +493,8 @@ const raceOk = (x, m) => m.cls === '' || !x.rc.length || x.rc.some(r => RACE_CLS
 const SIDE = new Map();
 function computeSides() {
   SIDE.clear(); const memo = new Map();
-  const own = q => q.mp === 'a21' ? 'heaven' : q.mp === 'a22' ? 'hell' : null;
+  // сторона квесту: за локацією (Рай a21 / Пекло a22) або за наставником вибору культивації на 89 рівні
+  const own = q => q.mp === 'a21' || q.g === 'Небесний наставник' ? 'heaven' : q.mp === 'a22' || q.g === 'Диявольський наставник' ? 'hell' : null;
   const side = (id, seen) => {
     if (memo.has(id)) return memo.get(id);
     const q = questById.get(id); if (!q || seen.has(id)) return null;
@@ -526,7 +529,7 @@ const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21:
 const cultTxt = c => c.cult ? CULT[c.cult] + (c.cultv ? ' · ' + (CULT_NAMES[c.cultv] || 'статус ' + c.cultv) : '') : '';
 const canMark = (x, m) => okForMe(x, m) && raceOk(x, m) && cultOk(x, m);
 const okFor = () => true;   // показуємо всі квести; чужі персонажу лише блокуються (canMark)
-const questsSel = () => questsAll().filter(x => (showItem || !x.src) && okFor(x));
+const questsSel = () => questsAll().filter(x => !isHid(x) && okFor(x));
 function chainsSel() {
   if (sel.kind === 'out') return [];
   if (sel.kind === 'n' || sel.kind === 'm') {   // кроки титулів, де цей НПС / моб згадується
@@ -667,7 +670,7 @@ function listView(q = '', fromBack = false) {
       || D.quests.some(x => x.r === p.id && (x.n + ' ' + x.g).toLowerCase().includes(q))
       || D.chains.some(c => c.region === p.id && (c.name.toLowerCase().includes(q) || c.steps.some(s => (s.game + ' ' + s.guide).toLowerCase().includes(q))));
   };
-  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && !isTitleQ(x) && !x.src && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
+  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && !isTitleQ(x) && !x.src && !isDaily(x) && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
     const ts = D.chains.filter(c => c.region === p.id).flatMap(c => c.steps.filter(st => st.has_title).map(st => [c.n, st.k])), tn = ts.length, td = curChar() ? ts.filter(([n, k]) => isTitleDone(n, k)).length : 0;
     const all = curChar() && nq > 0 && nd === nq;      // усі завдання регіону виконані
     return `<button class="reg${all ? ' alldone' : ''}" data-r="${p.id}"><b>${all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : ''}${esc(p.name)}</b><small>${curChar() ? nd + '/' : ''}${nq} зав.${tn ? ` · ${curChar() ? td + '/' : ''}${tn} тит.` : ''}</small></button>`; };
@@ -848,8 +851,8 @@ function rerenderQuests() {
 }
 function questsTab(list) {
   const total = list.length; list = qFilter(list);
-  const nItem = questsAll().filter(x => x.src).length;
-  const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Квести з предметів (${nItem}) — «Оригінал», «Оракул» тощо: предмет падає з мобів рідко</label>` : '';
+  const nItem = questsAll().filter(x => x.src || isDaily(x)).length;
+  const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Щоденні й квести з предметів (${nItem}) — не рахуються в лічильник («Нагорода Добру, Кара Злу», «Оригінал», «Оракул» тощо)</label>` : '';
   if (!list.length && total && curChar() && !(QF.from !== '' || QF.to !== '')) {
     const c = curChar(), done = questsAll().filter(isDone).length, na = questsAll().filter(x => !isDone(x) && !availX(x)).length;
     return opt + (QMODE === 'avail' ? `<p class="empty">Доступних завдань немає.${done ? ` Виконано: ${done}.` : ''}${na ? ` Ще ${na} недоступні зараз (рівень, клас, стать, культивація чи попередній квест) — вони з’являться, коли стануть доступні.` : ''}</p>` : '<p class="empty">Виконаних завдань тут ще немає.</p>');
@@ -947,7 +950,7 @@ const npcListHtml = f => {
 };
 function turnHtml() {   // у картці НПС: квести, які тут здають, але видають в іншого
   if (!sel || sel.kind !== 'n') return '';
-  const t = npcs.get(sel.id).turn.filter(x => okFor(x) && (showItem || !x.src) && (!curChar() || modePass(x)));      // ті самі «Доступні» / «Виконані», що й у списку
+  const t = npcs.get(sel.id).turn.filter(x => okFor(x) && !isHid(x) && (!curChar() || modePass(x)));      // ті самі «Доступні» / «Виконані», що й у списку
   return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
 }
 function select(kind, id, focus, fromBack = false) {
@@ -1018,7 +1021,7 @@ const locked = x => x.pre.length > 0 && !preDone(x);
 // Без персонажа нічого не фарбуємо: видно все
 function allDone(xs) {
   if (!curChar()) return false;
-  return !xs.some(x => !isDone(x) && availX(x));
+  return !xs.some(x => !isHid(x) && !isDone(x) && availX(x));
 }
 // міні-картка моба / шахти: рівень, скільки квестів і титулів, найближчі квести
 function mobTip(key) {
@@ -1169,7 +1172,7 @@ function gotoTitle(key) {   // з пошуку: відкрити крок тит
 function gotoQuest(id) {  // посилання «після / далі»: відкрити квест, за потреби — у його зоні
   const x = D.quests.find(q => q.id === id);
   if (!x) return;
-  if (x.src && !showItem) showItem = true;
+  if ((x.src || isDaily(x)) && !showItem) showItem = true;
   tab = 'q';
   if (!(sel && questsSel().some(q => q.id === id))) {
     if (x.mp) select('map', x.mp, false); else if (x.z != null) select('z', x.z, true); else if (x.r != null) select('r', x.r, true); else select('out', 0, false);
@@ -1208,7 +1211,7 @@ const placeOf = x => x.mp ? D.maps[x.mp].name : x.z != null ? zoneById[x.z].prop
 function guideModel() {
   const c = curChar(); if (!c) return null;
   const lvl = c.lvl || 105;
-  let all = D.quests.filter(x => canMark(x, me) && (showItem || !x.src));
+  let all = D.quests.filter(x => canMark(x, me) && !isHid(x));
   for (let again = true; again;) {       // попередній квест є на сайті, але персонажу недоступний → ланцюг не його
     const ids = new Set(all.map(x => x.id));
     const keep = all.filter(x => !x.pre.some(a => questById.has(a[0]) && !ids.has(a[0])));
@@ -1500,7 +1503,7 @@ function refreshNpcDots(drawn = []) {
     d.c.setStyle({fillColor: npcDotColor(d.n)});
     const dup = drawn.some(q => Math.abs(q[0] - d.p[0]) < 12 && Math.abs(q[1] - d.p[1]) < 12);
     // фільтр «Лише НПС, у яких можна взяти квест»: з персонажем — лише доступні йому й ще не виконані
-    const hide = cfg.onlyQ && !(d.n && d.n.given.some(x => !curChar() || (!isDone(x) && availX(x))));
+    const hide = cfg.onlyQ && !(d.n && d.n.given.some(x => !isHid(x) && (!curChar() || (!isDone(x) && availX(x)))));
     if (dup || hide) npcDots.removeLayer(d.c); else if (!npcDots.hasLayer(d.c)) npcDots.addLayer(d.c);
   }
 }
