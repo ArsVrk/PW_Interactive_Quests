@@ -759,7 +759,7 @@ function listView(q = '', fromBack = false) {
       || D.quests.some(x => x.r === p.id && (x.n + ' ' + x.g).toLowerCase().includes(q))
       || D.chains.some(c => c.region === p.id && (c.name.toLowerCase().includes(q) || c.steps.some(s => (s.game + ' ' + s.guide).toLowerCase().includes(q))));
   };
-  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && !isTitleQ(x) && !x.src && !isDaily(x) && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
+  const row = r => { const p = r.properties, rq = D.quests.filter(x => x.r === p.id && !isTitleQ(x) && !x.src && !isDaily(x) && okFor(x)), nq = curChar() ? rq.filter(x => canMark(x, me) && !exBlocked(x)).length : rq.length, nd = rq.filter(x => isDone(x) && canMark(x, me)).length;
     const ts = D.chains.filter(c => c.region === p.id).flatMap(c => c.steps.filter(st => st.has_title).map(st => [c.n, st.k])), tn = ts.length, td = curChar() ? ts.filter(([n, k]) => isTitleDone(n, k)).length : 0;
     const all = curChar() && nq > 0 && nd === nq;      // усі завдання регіону виконані
     return `<button class="reg${all ? ' alldone' : ''}" data-r="${p.id}"><b>${all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : ''}${esc(p.name)}</b><small>${curChar() ? nd + '/' : ''}${nq} зав.${tn ? ` · ${curChar() ? td + '/' : ''}${tn} тит.` : ''}</small></button>`; };
@@ -767,7 +767,7 @@ function listView(q = '', fromBack = false) {
   const gm = r => GAME_ORDER[r.properties.name] ?? 1000 + r.properties.id;     // номер на мапі гри
   const all = [...rs].sort((x, y) => gm(x) - gm(y));
   // «виконано/всього» для групи квестів: без схованих (івенти, щоденні, з предметів); з персонажем — лише ті, що йому підходять
-  const cntSmall = xs => { xs = xs.filter(x => !isTitleQ(x) && !x.src && !isDaily(x)); const c = curChar() ? xs.filter(x => canMark(x, me)) : xs, d = curChar() ? c.filter(isDone).length : 0; return {n: c.length, d, all: !!curChar() && c.length > 0 && d === c.length}; };
+  const cntSmall = xs => { xs = xs.filter(x => !isTitleQ(x) && !x.src && !isDaily(x)); const c = curChar() ? xs.filter(x => canMark(x, me) && !exBlocked(x)) : xs, d = curChar() ? c.filter(isDone).length : 0; return {n: c.length, d, all: !!curChar() && c.length > 0 && d === c.length}; };
   const cntTxt = c => `${curChar() ? c.d + '/' : ''}${c.n} зав.`;
   const okMark = c => c.all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : '';
   const outC = cntSmall(D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c] && !onlyTitleQ(x) && (!q || x.n.toLowerCase().includes(q))));
