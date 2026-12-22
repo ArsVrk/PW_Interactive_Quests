@@ -107,6 +107,7 @@ details.chain>summary{cursor:pointer;list-style:none;padding:6px 0}details.chain
 .tabs button.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a1209)}
 .tabs button:disabled{opacity:.45;cursor:default}
 .lv{margin:14px 4px 4px;color:var(--mute);font-size:14px;font-weight:700}
+.g-reg>summary{cursor:pointer;margin:2px 0 2px 8px;padding:6px 2px;color:var(--acc);font-size:14px;font-weight:700}.g-reg>summary small{color:var(--mute);font-weight:400;margin-left:6px}
 .qs{list-style:none;margin:0;padding:0}
 .qs>li{border-radius:var(--r1);padding:8px 8px;cursor:pointer}
 .qs>li:hover,.qs>li.on{background:var(--chip)}
@@ -1008,11 +1009,58 @@ function rerenderQuests() {
   const n = $('#qfcnt'); if (n) n.textContent = qfOn() ? `показано ${f.length} з ${qs.length}` : '';
   const r = $('[data-qf="reset"]'); if (r) r.hidden = !qfOn();
   updateCounts();
-  drawMarks(f, chainsSel());
+  if (sel.kind === 'all') marks.clearLayers(); else drawMarks(f, chainsSel());      // у «Всіх завданнях» точок на мапі нема
 }
 function rerenderTitles() {
   if (!sel || tab !== 't' || !$('#tab')) return;
   $('#tab').innerHTML = titlesTab(chainsSel()); updateCounts();
+}
+// Розділи «Всіх завдань» (категорії, рівні, регіони): що розгорнув чи згорнув сам користувач — пам'ятається в браузері.
+// Решта мають стан за замовчуванням, який у межах заходу не змінюється, щоб розділ не закрився сам після галочки.
+const openBands = new Map(), bandDefs = new Map();
+try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem('pw-open') || '{}'))) openBands.set(k, !!v); } catch (e) {}
+const keepOpen = (key, v) => { openBands.set(key, v); try { localStorage.setItem('pw-open', JSON.stringify(Object.fromEntries([...openBands].map(([k, o]) => [k, +o])))); } catch (e) {} };
+document.addEventListener('click', e => { const h = e.target.closest?.('details[data-band] > summary'); if (h) keepOpen(h.parentElement.dataset.band, !h.parentElement.open); }, true);
+function foldBand(key, def, head, body, cls = 'g-band') {
+  const memo = (curChar() ? QMODE : 'none') + '|' + key;
+  if (!bandDefs.has(memo)) bandDefs.set(memo, def);
+  return `<details class="${cls}" data-band="${esc(key)}"${(openBands.has(key) ? openBands.get(key) : bandDefs.get(memo)) ? ' open' : ''}><summary>${head}</summary>${body}</details>`;
+}
+const lvBand = x => {
+  const l = effL(x); if (l < 1) return [0, 'Без вимоги рівня'];
+  const lo = l < 5 ? 1 : l < 19 ? Math.min(Math.floor(l / 5) * 5, 15) : l < 25 ? 19 : Math.floor(l / 5) * 5;
+  return [lo, lo >= 105 ? 'Рівень 105' : `Рівні ${lo}–${lo === 1 ? 4 : lo === 15 ? 18 : lo === 19 ? 24 : lo + 4}`];
+};
+// усередині рівня — за регіонами (окремими картами); стартові регіони своєї раси йдуть першими й підписані класами
+function regionLists(xs, dim, band) {
+  const ul = ys => `<ul class="qs${dim ? ' dim' : ''}">${ys.map(qItem).join('')}</ul>`;
+  const groups = new Map();
+  for (const x of xs) { const name = x.mp ? D.maps[x.mp].name : x.r != null ? regById[x.r].properties.name : GRPS[x.c] ? x.c : 'Без місця у світі'; if (!groups.has(name)) groups.set(name, []); groups.get(name).push(x); }
+  if (groups.size < 2) return ul(xs);
+  const races = Object.keys(RACE_CLS);
+  // раса квесту — з шаблону або за класами; регіон підписується, якщо щонайменше 80% його квестів цього рівня — однієї раси
+  const raceOf = x => x.rc.length === 1 ? x.rc[0] : x.cl.length ? races.find(r => x.cl.every(c => RACE_CLS[r].includes(c))) || '' : '';
+  const top = Math.max(...[...groups.values()].map(ys => ys.length)), c = curChar();      // спочатку розгорнуті регіони, де квестів найбільше
+  return [...groups].map(([name, ys]) => {
+    const rs = ys.map(raceOf), top = rs.find(Boolean) || '';
+    const rc = top && rs.every(r => !r || r === top) && rs.filter(Boolean).length >= ys.length * 0.8 ? top : '';
+    return {name, ys, rc, order: ys[0].r == null && !ys[0].mp ? 2 : rc ? 0 : 1};
+  }).sort((a, b) => a.order - b.order || races.indexOf(a.rc) - races.indexOf(b.rc) || a.name.localeCompare(b.name, 'uk'))
+    .map(g => foldBand(band + '|' + g.name, g.ys.length === top,
+      `${esc(g.name)}${g.rc ? ' · ' + esc(g.rc) : ''} <small>${c && QMODE === 'all' && !dim ? g.ys.filter(isDone).length + '/' : ''}${g.ys.length}</small>`, ul(g.ys), 'g-reg')).join('');
+}
+// смуги рівнів: згорнуті, крім тієї, що біля рівня персонажа (або всіх, коли задано фільтр рівня)
+function levelBands(list, dim) {
+  const bands = new Map();
+  for (const x of list) { const [k, name] = lvBand(x); if (!bands.has(k)) bands.set(k, {name, xs: []}); bands.get(k).xs.push(x); }
+  const keys = [...bands.keys()].sort((a, b) => a - b), c = curChar(), ranged = QF.from !== '' || QF.to !== '';
+  const near = c && !dim ? keys.filter(k => k <= (c.lvl || 105)).pop() : undefined;
+  return keys.map(k => {
+    const {name, xs} = bands.get(k);
+    const head = `${esc(name)} <small>${c && QMODE === 'all' && !dim ? xs.filter(isDone).length + '/' : ''}${xs.length} кв.</small>`;
+    const key = (dim ? 'x' : 'l') + k;
+    return foldBand(key, keys.length === 1 || ranged || k === near, head, regionLists(xs, dim, key));
+  }).join('');
 }
 function questsTab(list) {
   const total = list.length; list = qFilter(list);
@@ -1045,8 +1093,9 @@ function questsTab(list) {
         body = [...sub].sort((a, b) => a[0].localeCompare(b[0], 'uk')).map(([g, ys]) => `<p class="lv">${esc(g)} (${ys.length})</p><ul class="qs">${ys.sort((a, b) => effL(a) - effL(b) || a.l - b.l).map(qItem).join('')}</ul>`).join('');
       } else body = `<ul class="qs">${[...xs].sort((a, b) => effL(a) - effL(b) || a.l - b.l || a.n.localeCompare(b.n, 'uk', {numeric: true})).map(qItem).join('')}</ul>`;
       const dn = curChar() ? xs.filter(isDone).length : 0;
-      out.push(`<details class="g-band"><summary>${esc(k)} <small>${curChar() && QMODE === 'all' ? dn + '/' : ''}${xs.length} кв.</small></summary>${body}</details>`);
+      out.push(foldBand('c:' + k, false, `${esc(k)} <small>${curChar() && QMODE === 'all' ? dn + '/' : ''}${xs.length} кв.</small>`, body));
     }
+    out.push(levelBands(list)); list = [];
   }
   if (sel && sel.kind === 'map' && sel.id === 'a33' && list.length) {      // Хроно: спершу місця (табори, ліси, долини), усередині — рівні
     const by = new Map(); for (const x of list) { const k = x.loc || 'Без місця на мапі'; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
@@ -1060,12 +1109,13 @@ function questsTab(list) {
     list = [];
   }
   for (const x of list) {
-    const lv_ = effL(x), b = lv_ < 1 ? 'Без вимоги рівня' : lv_ < 19 ? `Рівні ${Math.floor(lv_ / 5) * 5 || 1}–${Math.floor(lv_ / 5) * 5 + 4}` : lv_ < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(lv_ / 5) * 5}–${Math.floor(lv_ / 5) * 5 + 4}`;
+    const b = lvBand(x)[1];
     if (b !== band) { if (band) out.push('</ul>'); out.push(`<p class="lv">${b}</p><ul class="qs">`); band = b; }
     out.push(qItem(x));
   }
   if (band) out.push('</ul>');
-  if (foreign.length) out.push(`<p class="lv dimh">Недоступні цьому персонажу (${foreign.length}) — ще не відкрито попередній квест, вищий рівень, інший клас, стать, раса чи культивація</p><ul class="qs dim">${foreign.map(qItem).join('')}</ul>`);
+  if (foreign.length) out.push(`<p class="lv dimh">Недоступні цьому персонажу (${foreign.length}) — ще не відкрито попередній квест, вищий рівень, інший клас, стать, раса чи культивація</p>` +
+    (sel && sel.kind === 'all' ? levelBands(foreign, true) : `<ul class="qs dim">${foreign.map(qItem).join('')}</ul>`));
   return out.join('');
 }
 function todoHtml(t, st) {
@@ -1175,7 +1225,7 @@ function select(kind, id, focus, fromBack = false) {
   if (!cs.length && tab === 't') tab = 'q';
   if (tab === 'n' && kind !== 'all') tab = 'q';
   let head;
-  if (kind === 'all') head = `<h2>Всі завдання</h2><p class="zones">Усі квести сайту за рівнями. Ланцюжки титулів — у вкладці «Титули».</p>`;
+  if (kind === 'all') head = `<h2>Всі завдання</h2><p class="zones">Усі квести сайту за рівнями, усередині — за регіонами. Ланцюжки титулів — у вкладці «Титули».</p>`;
   else if (kind === 'out' && id) head = `<h2>${esc(id)}</h2><p class="zones">${esc(GRPS[id] || (id === 'Титули' ? 'Квести, що дають лише окремий титул. Самі титули зібрані в «Всі завдання» → «Титули».' : ''))}</p>`;
   else if (kind === 'out') head = `<h2>Поза головним світом</h2><p class="zones">Завдання, у яких NPC і цілі — в інстансах або без місця на мапі світу.</p>`;
   else if (kind === 'r') {
@@ -1340,6 +1390,7 @@ function openQuest(id, pan) {
   document.querySelectorAll('.qs>li.on').forEach(e => e !== li && e.classList.remove('on'));
   qMarks.clearLayers();
   if (!li) return;
+  for (let d = li.closest('details'); d; d = d.parentElement.closest('details')) { d.open = true; if (d.dataset.band) keepOpen(d.dataset.band, true); }      // квест у згорнутому розділі
   const open = !li.classList.contains('on') || !pan;
   li.classList.toggle('on', open);
   curQuest = open ? id : 0; curStep = ''; syncHash();
