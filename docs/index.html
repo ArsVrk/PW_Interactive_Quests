@@ -382,6 +382,7 @@ function zoneTip(f) {
 }
 function styleZone(f) {
   const on = isSel('z', f.properties.id), inR = inSelRegion(f), w = zw();
+  if (!on && curMap && D.maps[curMap] && D.maps[curMap].onlyGame) return {opacity: 0, fillOpacity: 0, weight: 0};      // данжі: обводки локацій не малюємо (на ігровій мапі вони й так підписані)
   const lv = cfg.lvmap && !on && !inR ? f.properties.lv : null;
   return {color: '#fff', weight: on ? 3.5 : inR ? w + 1 : w, opacity: on || inR ? 1 : cfg.borders ? .8 : 0, fillColor: lv ? lvColor(lv[0]) : '#fff',
     fillOpacity: on ? .16 : inR ? .12 : lv ? .58 : 0};
@@ -523,12 +524,16 @@ function questsAll() {
   return L.filter(x => !isTitleQ(x));   // автоматичні квести титулів — окремий функціонал, у «Титулах»
 }
 // групи квестів без місця на мапі (як «Функційні»): окрема категорія, окремий рядок у списку регіонів
+// порядок локацій: Хроно, Рай, Пекло, Морай, потім данжі (храм, острів, місто)
+const MAP_ORDER = ['a33', 'a21', 'a22', 'a37', 'a31', 'a19', 'a25'];
+const mapsOrdered = () => Object.entries(D.maps || {}).sort((a, b) => (MAP_ORDER.indexOf(a[0]) + 1 || 99) - (MAP_ORDER.indexOf(b[0]) + 1 || 99));
 const GRPS = {'Функційні': 'Склад, гардероб, клітки, сумки й нагороди за кількість завдань: беруться в одного NPC, у залік рахується кожен.',
   'Скрині': 'Скрині й набори з магазину та акцій: квест зараховується, коли відкрити предмет (ПКМ). NPC немає.',
   'Ремесло': 'Ковальська, реміснича, аптекарська й кравецька справа та ремісничі навички: ланцюги за рівнем майстерності.',
   'Військове звання': 'Ланцюг військових звань і значки до них (рівні 30–100).',
   'Атлас світу': 'Географічний атлас, відкриття міст і локацій: нагороди за відвідування та карти світу.',
   'Коробки зі зброєю': 'Коробки з відмінною зброєю: нагорода за рівень, відкривається з предмета.',
+  'NPC у кількох містах': 'Квести NPC, що стоять одразу в багатьох містах: до жодного міста не прив\'язані, шукайте за іменем NPC.',
   'Особливі': 'Службові, подієві й рідкісні квести, які не підходять в інші групи.'};
 const inGrp = x => x.r == null && !x.mp && GRPS[x.c];
 // квести, що існують лише заради окремого титулу чи донатної скрині (куб, репутація, реєстрація, шлюби, скрині тощо): у «Всіх завданнях» їх немає, вони у вкладці «Титули»
@@ -542,7 +547,7 @@ function questsRaw() {
   if (sel.kind === 'n') return npcs.get(sel.id).given;
   if (sel.kind === 'map') return D.quests.filter(x => x.mp === sel.id);
   if (sel.kind === 'all') return D.quests.filter(x => !onlyTitleQ(x));      // «Всі завдання»: усі квести сайту, за рівнями
-  if (sel.kind === 'out') return sel.id ? D.quests.filter(x => x.c === sel.id && x.r == null && !x.mp) : D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c]);      // групи без місця (функційні, скрині…) мають свої рядки
+  if (sel.kind === 'out') return sel.id ? D.quests.filter(x => x.c === sel.id && x.r == null && !x.mp) : D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c] && !onlyTitleQ(x));      // групи без місця (функційні, скрині…) мають свої рядки
   if (sel.kind === 'r') return D.quests.filter(x => x.r === sel.id);
   return D.quests.filter(x => x.z === sel.id);
 }
@@ -765,9 +770,9 @@ function listView(q = '', fromBack = false) {
   const cntSmall = xs => { xs = xs.filter(x => !isTitleQ(x) && !x.src && !isDaily(x)); const c = curChar() ? xs.filter(x => canMark(x, me)) : xs, d = curChar() ? c.filter(isDone).length : 0; return {n: c.length, d, all: !!curChar() && c.length > 0 && d === c.length}; };
   const cntTxt = c => `${curChar() ? c.d + '/' : ''}${c.n} зав.`;
   const okMark = c => c.all ? '<span class="ok" title="Усі завдання виконано">✓</span> ' : '';
-  const outC = cntSmall(D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c] && (!q || x.n.toLowerCase().includes(q))));
+  const outC = cntSmall(D.quests.filter(x => x.r == null && !x.mp && !GRPS[x.c] && !onlyTitleQ(x) && (!q || x.n.toLowerCase().includes(q))));
   const grpRows = Object.keys(GRPS).map(g => [g, cntSmall(D.quests.filter(x => x.c === g && x.r == null && !x.mp && (!q || x.n.toLowerCase().includes(q))))]).filter(([, c]) => c.n).map(([g, c]) => `<button class="reg${c.all ? ' alldone' : ''}" data-r="out:${esc(g)}"><b>${okMark(c)}${esc(g)}</b><small>${cntTxt(c)}</small></button>`).join('');
-  const mapRows = !q ? Object.entries(D.maps || {}).map(([id, m]) => `<button class="reg${cntSmall(D.quests.filter(x => x.mp === id)).all ? ' alldone' : ''}" data-map="${id}"><b>${okMark(cntSmall(D.quests.filter(x => x.mp === id)))}${esc(m.name)}</b><small>${cntTxt(cntSmall(D.quests.filter(x => x.mp === id)))}</small></button>`).join('') : '';
+  const mapRows = !q ? mapsOrdered().map(([id, m]) => `<button class="reg${cntSmall(D.quests.filter(x => x.mp === id)).all ? ' alldone' : ''}" data-map="${id}"><b>${okMark(cntSmall(D.quests.filter(x => x.mp === id)))}${esc(m.name)}</b><small>${cntTxt(cntSmall(D.quests.filter(x => x.mp === id)))}</small></button>`).join('') : '';
   // пошук за всім: квести, ціль квесту (моб / що збирати), НПС, титули (назва, ціль, моби)
   let found = '';
   if (q.length >= 2) {
@@ -991,10 +996,24 @@ function questsTab(list) {
         const sub = new Map(); for (const x of xs.sort((a, b) => a.n.localeCompare(b.n, 'uk', {numeric: true}) || a.id - b.id)) { const g = funcKind(x); if (!sub.has(g)) sub.set(g, []); sub.get(g).push(x); }
         const FO = ['Нагорода за кількість завдань', 'Банк', 'Склад', 'Сумки', 'Гардероб', 'Клітка вихованців', 'Інше'];
         body = [...sub].sort((a, b) => FO.indexOf(a[0]) - FO.indexOf(b[0])).map(([g, ys]) => `<p class="lv">${esc(g)} (${ys.length})</p><ul class="qs">${ys.map(qItem).join('')}</ul>`).join('');
+      } else if (k === 'NPC у кількох містах') {
+        const sub = new Map(); for (const x of xs) { if (!sub.has(x.g)) sub.set(x.g, []); sub.get(x.g).push(x); }
+        body = [...sub].sort((a, b) => a[0].localeCompare(b[0], 'uk')).map(([g, ys]) => `<p class="lv">${esc(g)} (${ys.length})</p><ul class="qs">${ys.sort((a, b) => effL(a) - effL(b) || a.l - b.l).map(qItem).join('')}</ul>`).join('');
       } else body = `<ul class="qs">${[...xs].sort((a, b) => effL(a) - effL(b) || a.l - b.l || a.n.localeCompare(b.n, 'uk', {numeric: true})).map(qItem).join('')}</ul>`;
       const dn = curChar() ? xs.filter(isDone).length : 0;
       out.push(`<details class="g-band"><summary>${esc(k)} <small>${curChar() && QMODE === 'all' ? dn + '/' : ''}${xs.length} кв.</small></summary>${body}</details>`);
     }
+  }
+  if (sel && sel.kind === 'map' && sel.id === 'a33' && list.length) {      // Хроно: спершу місця (табори, ліси, долини), усередині — рівні
+    const by = new Map(); for (const x of list) { const k = x.loc || 'Без місця на мапі'; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+    const bandOf = x => { const l = effL(x); return l < 1 ? 'Без вимоги рівня' : `Рівні ${Math.floor(l / 5) * 5}–${Math.floor(l / 5) * 5 + 4}`; };
+    for (const [k, xs] of [...by].sort((a, b) => (a[0] === 'Без місця на мапі') - (b[0] === 'Без місця на мапі') || a[0].localeCompare(b[0], 'uk'))) {
+      xs.sort((a, b) => effL(a) - effL(b) || a.l - b.l); let band = null; const parts = [];
+      for (const x of xs) { const b = bandOf(x); if (b !== band) { if (band) parts.push('</ul>'); parts.push(`<p class="lv">${b}</p><ul class="qs">`); band = b; } parts.push(qItem(x)); }
+      if (band) parts.push('</ul>');
+      out.push(`<details class="g-band" open><summary>📍 ${esc(k)} <small>${xs.length} кв.</small></summary>${parts.join('')}</details>`);
+    }
+    list = [];
   }
   for (const x of list) {
     const lv_ = effL(x), b = lv_ < 1 ? 'Без вимоги рівня' : lv_ < 19 ? `Рівні ${Math.floor(lv_ / 5) * 5 || 1}–${Math.floor(lv_ / 5) * 5 + 4}` : lv_ < 25 ? 'Рівні 19–24' : `Рівні ${Math.floor(lv_ / 5) * 5}–${Math.floor(lv_ / 5) * 5 + 4}`;
@@ -1329,7 +1348,7 @@ function gotoQuest(id) {  // посилання «після / далі»: ві�
   if ((x.src || isDaily(x)) && !showItem) showItem = true;
   tab = 'q';
   if (!(sel && questsSel().some(q => q.id === id))) {
-    if (x.mp) select('map', x.mp, false); else if (x.z != null) select('z', x.z, true); else if (x.r != null) select('r', x.r, true); else select('out', GRPS[x.c] ? x.c : 0, false);
+    if (x.mp) select('map', x.mp, false); else if (x.z != null) select('z', x.z, true); else if (x.r != null) select('r', x.r, true); else if (!GRPS[x.c] && x.gi && npcs.has(String(x.gi))) select('n', String(x.gi), true); else select('out', GRPS[x.c] ? x.c : 0, false);      // квести NPC без міста (титули) — через картку NPC
   } else select(sel.kind, sel.id, false);
   const li = document.querySelector(`.qs>li[data-q="${id}"]`);
   if (li) { li.classList.remove('on'); openQuest(id, false); li.scrollIntoView({block: 'center', behavior: 'smooth'}); }
@@ -1697,11 +1716,11 @@ function setMap(id) {
     instZones = L.geoJSON({type: 'FeatureCollection', features: m.zones || []}, {style: styleZone, onEachFeature: (f, l) => {
       zoneLyr[f.properties.id] = l;
       l.on('click', () => select('z', f.properties.id, false));
-      l.on('mouseover', () => { if (!isSel('z', f.properties.id)) l.setStyle(cfg.borders ? {fillOpacity: .08} : {opacity: .9, fillOpacity: .12}); });
+      l.on('mouseover', () => { if (m.onlyGame) return; if (!isSel('z', f.properties.id)) l.setStyle(cfg.borders ? {fillOpacity: .08} : {opacity: .9, fillOpacity: .12}); });
       l.on('mouseout', () => l.setStyle(styleZone(f)));
       l.bindTooltip(() => zoneTip(f), {sticky: true, direction: 'top', offset: [0, -8]});
     }}).addTo(map);
-    instLabels = L.layerGroup((m.zones || []).filter(f => f.properties.a >= 40000).map(f =>
+    instLabels = L.layerGroup((m.onlyGame ? [] : m.zones || []).filter(f => f.properties.a >= 40000).map(f =>
       L.marker([f.properties.lz, f.properties.lx], {icon: icon('lb z', esc(f.properties.n)), interactive: false, keyboard: false})));
     const vb = L.latLngBounds(m.view || m.bounds);        // територія локацій (решта карти не показується)
     setBase(vb, .25); map.fitBounds(vb.pad(.03), padView());
@@ -2081,7 +2100,7 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   L.tileLayer('tiles/{z}/{x}/{y}.webp', {tileSize: 256, minNativeZoom: -5, maxNativeZoom: 0, minZoom: -5, maxZoom: 1,
     bounds: WB, noWrap: true, keepBuffer: 6, zIndex: 2, edgeTiles: 1})];
   worldTiles.forEach(l => l.addTo(map));
-  $('#mapsel').innerHTML = '<option value="">Світ</option>' + Object.entries(D.maps || {}).map(([id, m]) => `<option value="${id}">${esc(m.name)}</option>`).join('');
+  $('#mapsel').innerHTML = '<option value="">Світ</option>' + mapsOrdered().map(([id, m]) => `<option value="${id}">${esc(m.name)}</option>`).join('');
   $('#mapsel').hidden = !Object.keys(D.maps || {}).length;
   $('#basesel').onchange = e => { baseMode = e.target.value; try { localStorage.setItem('pw-base', baseMode); } catch (err) {} applyBase(); };
   $('#mapsel').onchange = e => { setMap(e.target.value); if (e.target.value) select('map', e.target.value, false); else listView($('#find').value); };
