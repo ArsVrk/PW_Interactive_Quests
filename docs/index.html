@@ -616,7 +616,10 @@ function computeSides() {
   };
   for (const q of D.quests) { const r = side(q.id, new Set()); if (r) SIDE.set(q.id, r); }
 }
-const cultOk = (x, m) => m.cult === undefined || !SIDE.has(x.id) || SIDE.get(x.id) === m.cult;
+// x.st — ступінь культивації, потрібний квесту (з шаблону гри: 20–22 Рай, 30–32 Пекло); виконаний квест лишається своїм і після зміни боку
+const sideOf = x => x.st ? (x.st < 30 ? 'heaven' : 'hell') : SIDE.get(x.id);
+const cultOk = (x, m) => m.cult === undefined || !sideOf(x) || sideOf(x) === m.cult || (!!x.st && isDone(x));
+const tooEarly = x => { const c = curChar(); return !!c && !!x.st && !isDone(x) && !!c.cultv && Math.floor(c.cultv / 10) === Math.floor(x.st / 10) && c.cultv < x.st; };      // той самий бік, але ступінь ще замалий
 // рівень персонажа: квест із вищим мінімальним рівнем ще недоступний (виконаний лишається доступним для зняття позначки)
 const effMemo = new Map();
 function effL(x, seen = new Set()) {
@@ -630,7 +633,7 @@ function effL(x, seen = new Set()) {
 const qn = x => x.cc ? `<span class="qcol" style="--qc:#${x.cc}">${esc(x.n)}</span>` : esc(x.n);
 const tooHigh = x => { const c = curChar(); return !!c && !isDone(x) && effL(x) > (c.lvl || 105); };
 const tooLow = x => { const c = curChar(); return !!c && !isDone(x) && x.lx > 0 && (c.lvl || 105) > x.lx; };      // версія квесту для нижчих рівнів
-const availX = x => canMark(x, me) && !tooHigh(x) && !tooLow(x) && !(curChar() && !isDone(x) && locked(x)) && !exBlocked(x) && !rewardLocked(x);      // відкриється лише після попереднього квесту
+const availX = x => canMark(x, me) && !tooHigh(x) && !tooEarly(x) && !tooLow(x) && !(curChar() && !isDone(x) && locked(x)) && !exBlocked(x) && !rewardLocked(x);      // відкриється лише після попереднього квесту
 const CULT = {'': 'без культивації', heaven: 'Рай', hell: 'Пекло'};
 // номери статусу з гри (поле «Статус» у вікні «Персонаж»); відомі значення: 4, 20, 21, 30
 const CULT_NAMES = {4: 'Загадковий', 20: 'Бездоганний', 21: 'Просвітлений', 30: 'Демон'};
@@ -933,6 +936,7 @@ function qItem(x) {
     (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') + (lo ? `<span class="bd hi">лише рівні ${x.l}–${x.lx}</span>` : '') +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
     (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
+    (tooEarly(x) ? `<div class="lock">🔒 Потрібна культивація: ${CULT_NAMES[x.st] || CULT[sideOf(x)] + ', ' + (x.st % 10 + 1) + '-й ступінь'}</div>` : '') +
     (rewardLocked(x) ? `<div class="lock">🔒 Потрібно ${rewardN(x)} виконаних завдань (зараз ${CNT})</div>` : '') +
     (exBlocked(x) ? `<div class="lock">🔀 Обрано іншу гілку: ${x.ex.map(id => questById.get(id)).filter(y => y && isDone(y)).map(y => go(y.id, y.n)).join(', ')}</div>` : '') +
     (x.pre.length && !preDone(x) && !isDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${preMissing(x).map(g => g.map(p => go(p[0], p[1])).join(' або ')).join(', ')}</div>` : '') + `</div></div>` +
@@ -1461,7 +1465,7 @@ function guideModel() {
   };
   nodes.forEach(x => lv(x));
   const blockers = x => fprev.has(x.id) ? (isDone(fprev.get(x.id)) ? [] : [[fprev.get(x.id).id, fprev.get(x.id).n]]) : preMissing(x).flat();
-  const state = x => isDone(x) ? 'done' : rewardLocked(x) || blockers(x).length ? 'lock' : (eff.get(x.id) ?? x.l) > lvl ? 'high' : 'ok';
+  const state = x => isDone(x) ? 'done' : rewardLocked(x) || tooEarly(x) || blockers(x).length ? 'lock' : (eff.get(x.id) ?? x.l) > lvl ? 'high' : 'ok';
   // корені без НПС-видавця й без батька — службові/автоматичні квести (титули, частини ланцюгів поза сайтом): у гайді не показуємо
   const roots = nodes.filter(x => !parent.has(x.id) && x.l >= 1 && (x.g || x.src));
   for (const arr of kids.values()) arr.sort((a, b) => eff.get(a.id) - eff.get(b.id) || a.id - b.id);
