@@ -172,11 +172,23 @@ details.npcl{margin:10px 0 0}details.npcl summary{cursor:pointer;color:var(--acc
 .leaflet-top.leaflet-left{top:60px;left:4px}
 #top{position:fixed;z-index:1100;top:0;left:0;right:0;height:56px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 4px 20px #0008}
 .bh{margin:0;font:inherit;display:flex;align-items:center}
-.brand{font:700 22px/1 Philosopher,Georgia,serif;color:var(--ink);text-decoration:none;white-space:nowrap}
-#mapsel,#basesel{font:15px "PT Sans",sans-serif;padding:8px 10px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px;max-width:150px}
+.brand{display:flex;align-items:center;gap:10px;flex:none;font:700 22px/1 Philosopher,Georgia,serif;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand img{display:block;border-radius:7px}
+#mapsel{font:15px "PT Sans",sans-serif;padding:8px 10px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px;max-width:150px}
+#mapsel{appearance:none;-webkit-appearance:none;padding-right:32px;text-overflow:ellipsis;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23a8997c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
 #mapsel[hidden],#basesel[hidden]{display:none}
-#find{flex:1;max-width:560px;margin:0 auto 0 0;font:16px "PT Sans",sans-serif;padding:9px 12px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.cfgwrap{position:relative}#charwrap{margin-left:auto}
+/* перемикач «мапа гри ↔ мінімапа»: значок гір — те, що вмикається */
+#basesel{display:flex;align-items:center;gap:6px;flex:none;height:40px;cursor:pointer;color:var(--mute)}#basesel:has(input:checked){color:var(--acc)}
+#basesel input{appearance:none;-webkit-appearance:none;width:36px;height:20px;margin:0;flex:none;border-radius:10px;border:1px solid var(--line);background:var(--bg);position:relative;cursor:pointer}
+#basesel input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:left .15s}
+#basesel input:checked{background:var(--acc);border-color:var(--acc)}#basesel input:checked::after{left:18px;background:var(--panel)}
+#findbox{position:relative;display:flex;flex:1;min-width:0;max-width:560px;margin:0 auto 0 0}
+#find{flex:1;width:100%;min-width:0;font:16px "PT Sans",sans-serif;padding:9px 40px 9px 12px;border-radius:var(--r1);border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+/* власна кнопка очищення: Firefox хрестика в полі пошуку не малює, а рідний в інших браузерах ховаємо, щоб не було двох */
+#find::-webkit-search-cancel-button{display:none}
+#fclear{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:var(--r1);background:none;color:var(--mute);font-size:16px;cursor:pointer}#fclear:hover{color:var(--ink)}
+#find:placeholder-shown+#fclear{display:none}
+.cfgwrap{position:relative;flex:none}#charwrap{margin-left:auto}
 #routebtn{width:44px;height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font-size:19px;cursor:pointer;margin-left:auto}#routebtn[hidden]{display:none}#routebtn sup{font:700 11px "PT Sans",sans-serif;color:var(--acc);margin-left:1px}#routebtn.on{background:var(--chip)}
 #charwrap{margin-left:auto!important}
 .g-band{margin:10px 0 4px;border-top:1px solid var(--line);padding-top:6px}.g-band>summary{cursor:pointer;font:700 17px Philosopher,Georgia,serif;padding:4px 2px;min-height:36px}
@@ -203,9 +215,10 @@ li.par{list-style:none;border-left:3px solid var(--acc);margin:4px 0 4px 2px;pad
 .g-q .qt{margin:3px 0}
 .g-goal{font-size:13px;margin:2px 0}.or{color:var(--acc);margin:0 3px}
 .g-stats{color:var(--mute);font-size:14px;margin:6px 2px 4px}
-#cfgbtn{width:40px;height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}#cfgbtn:hover,#cfgbtn[aria-expanded=true]{background:var(--chip)}
+#cfgbtn{display:flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;padding:0;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}#cfgbtn:hover,#cfgbtn[aria-expanded=true]{background:var(--chip)}
 #cfg,#chars{position:absolute;right:0;top:48px;width:280px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:12px 14px 10px;box-shadow:var(--shadow)}
 #cfg[hidden],#chars[hidden]{display:none}
+#cfg{right:auto;left:0}
 .chead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.chead .cfgh{margin:0}
 .qhelp{width:26px;height:26px;flex:none;border-radius:50%;border:1px solid var(--line);background:none;color:var(--mute);font:700 14px "PT Sans",sans-serif;cursor:pointer}.qhelp:hover{background:var(--chip);color:var(--ink)}
 @media (pointer:coarse){.qhelp{width:36px;height:36px}}
@@ -248,12 +261,14 @@ li.step.done .tt{text-decoration:line-through;opacity:.6}
 #sbtn,#sclose{width:40px;height:40px;border-radius:var(--r1);border:1px solid var(--line);background:none;color:var(--ink);font-size:18px;cursor:pointer;place-items:center}
 @media(max-width:760px){
 #charbtn small{display:none}#charbtn{padding:0 9px}
+#cfg{position:fixed;left:8px;top:60px}
+#sbtn,#routebtn{flex:none}#charwrap{min-width:40px!important}#top:has(#basesel:not([hidden])) #charbtn b{display:none}
 #top{gap:8px;padding:0 8px}.brand{font-size:22px}.brand .bf{display:none}
-#sbtn{display:grid;margin-left:auto}#routebtn{margin-left:0}#charwrap{margin-left:0!important}#find{display:none}
-#top{gap:6px;padding:0 6px}#mapsel,#basesel{flex:0 1 auto;min-width:0;max-width:118px;padding:8px 4px}
+#sbtn{display:grid;margin-left:auto}#routebtn{margin-left:0}#charwrap{margin-left:0!important}#findbox{display:none}
+#top{gap:6px;padding:0 6px}#mapsel{flex:0 1 auto;min-width:0;max-width:128px;padding:8px 24px 8px 8px;background-position:right 8px center}#basesel{gap:4px}#basesel svg{display:none}
 #charwrap{flex:0 1 auto;min-width:0}#charbtn{max-width:100%;min-width:40px}#charbtn b{min-width:0}#charbtn.none b{display:none}
-body.s-open #top>*:not(#find):not(#sclose){display:none}
-body.s-open #find{display:block;max-width:none;flex:1;margin:0}body.s-open #sclose{display:grid}
+body.s-open #top>*:not(#findbox):not(#sclose){display:none}
+body.s-open #findbox{display:flex;max-width:none;flex:1;margin:0}body.s-open #sclose{display:grid}
 aside{top:auto;left:0;right:0;bottom:0;width:auto;height:var(--sh,48vh);max-height:calc(100vh - 72px);border-radius:16px 16px 0 0;border-bottom:0;transition:height .2s ease,transform .25s ease,opacity .25s ease}
 aside.drag{transition:none}
 body.closed aside{transform:translateY(calc(100% + 24px))}
@@ -275,22 +290,13 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
 <button id="tog" aria-label="Показати панель" title="Показати панель">☰</button>
 <div id="lvlegend" hidden><b>Рівень локацій</b><i></i><span><em>1</em><em>20</em><em>40</em><em>60</em><em>80</em><em>105</em></span></div>
 <div id="top">
-  <h1 class="bh"><a class="brand" href="./"><span class="bf">Інтерактивна мапа квестів </span>PW</a></h1>
+  <h1 class="bh"><a class="brand" href="./" aria-label="Інтерактивна мапа квестів PW" title="Інтерактивна мапа квестів PW"><img src="icons/icon-192.png" alt="" width="32" height="32"><span class="bf">Інтерактивна мапа квестів PW</span></a></h1>
   <select id="mapsel" aria-label="Данж або окремий світ" hidden></select>
-  <select id="basesel" aria-label="Вигляд мапи" hidden><option value="game">Мапа гри</option><option value="mini">Мінімапа (рельєф)</option></select>
-  <input id="find" type="search" placeholder="Пошук регіону, локації, завдання чи титулу" autocomplete="off" aria-label="Пошук">
-  <button id="sbtn" aria-label="Пошук" title="Пошук">🔍</button>
-  <button id="sclose" aria-label="Закрити пошук" title="Закрити пошук">✕</button>
-  <button id="routebtn" aria-label="Маршрут" title="Маршрут із закріплених квестів" hidden>🧭<sup id="rcnt"></sup></button>
-  <div class="cfgwrap" id="charwrap">
-    <button id="charbtn" class="none" aria-expanded="false" title="Персонажі та прогрес"><span aria-hidden="true">👤</span> <b id="charname">Без персонажа</b> <small id="charstat"></small></button>
-    <div id="chars" hidden></div>
-  </div>
+  <label id="basesel" title="Мапа гри" hidden><input type="checkbox" id="basechk" role="switch" aria-label="Мінімапа (рельєф) замість мапи гри"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 19l6-10 4 6 2-3 6 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></label>
   <div class="cfgwrap">
-    <button id="cfgbtn" aria-label="Налаштування" aria-expanded="false" title="Налаштування">⚙</button>
+    <button id="cfgbtn" aria-label="Фільтри" aria-expanded="false" title="Фільтри мапи"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     <div id="cfg" hidden>
-      <p class="cfgh">Налаштування мапи</p>
-      <label class="opt">Тема <select id="themesel"><option value="">Як у системі</option><option value="light">Світла</option><option value="dark">Темна</option></select></label>
+      <p class="cfgh">Фільтри мапи</p>
       <label class="opt"><input type="checkbox" data-k="borders"> Межі локацій</label>
       <p class="note">Коли межі сховані, локація підсвічується при наведенні курсора.</p>
       <label class="opt"><input type="checkbox" data-k="regLabels"> Назви регіонів</label>
@@ -300,7 +306,16 @@ aside header{padding:2px 14px 8px;min-height:40px}#hide,#desel,#copylink{top:0}
       <label class="opt"><input type="checkbox" data-k="allMobs"> Усі моби (бета)</label>
       <label class="opt"><input type="checkbox" data-k="allMines"> Квестові шахти й трави</label>
       <p class="note">НПС світу видно завжди (при наближенні): помаранчеві видають доступні вам квести, рожеві лише приймають, жовті — без доступних квестів. Наведіть курсор, щоб побачити ім’я.</p>
+      <label class="opt">Тема <select id="themesel"><option value="">Як у системі</option><option value="light">Світла</option><option value="dark">Темна</option></select></label>
     </div>
+  </div>
+  <div id="findbox"><input id="find" type="search" placeholder="Пошук регіону, локації, завдання чи титулу" autocomplete="off" aria-label="Пошук"><button type="button" id="fclear" aria-label="Очистити пошук" title="Очистити пошук">✕</button></div>
+  <button id="sbtn" aria-label="Пошук" title="Пошук">🔍</button>
+  <button id="sclose" aria-label="Закрити пошук" title="Закрити пошук">✕</button>
+  <button id="routebtn" aria-label="Маршрут" title="Маршрут із закріплених квестів" hidden>🧭<sup id="rcnt"></sup></button>
+  <div class="cfgwrap" id="charwrap">
+    <button id="charbtn" class="none" aria-expanded="false" title="Персонажі та прогрес"><span aria-hidden="true">👤</span> <b id="charname">Без персонажа</b> <small id="charstat"></small></button>
+    <div id="chars" hidden></div>
   </div>
 </div>
 <aside>
@@ -403,9 +418,10 @@ function zoneTip(f) {
   const lv = f.properties.lv;
   return esc(f.properties.n) + (cfg.lvmap && lv ? `<br><small>рівень ≈ ${lv[0]} · моби ${lv[1]}–${lv[2]}</small>` : '');
 }
+const onPaint = () => { const m = curMap && D.maps[curMap]; return !!(m && m.game && (m.onlyGame || baseMode === 'game')); };
 function styleZone(f) {
   const on = isSel('z', f.properties.id), inR = inSelRegion(f), w = zw();
-  if (!on && curMap && D.maps[curMap] && D.maps[curMap].onlyGame) return {opacity: 0, fillOpacity: 0, weight: 0};      // данжі: обводки локацій не малюємо (на ігровій мапі вони й так підписані)
+  if (!on && onPaint()) return {opacity: 0, fillOpacity: 0, weight: 0};      // мальована мапа локації: обводок не малюємо (на ній все й так підписано)
   const lv = cfg.lvmap && !on && !inR ? f.properties.lv : null;
   return {color: '#fff', weight: on ? 3.5 : inR ? w + 1 : w, opacity: on || inR ? 1 : cfg.borders ? .8 : 0, fillColor: lv ? lvColor(lv[0]) : '#fff',
     fillOpacity: on ? .16 : inR ? .12 : lv ? .58 : 0};
@@ -1626,6 +1642,7 @@ const recentHtml = () => { const r = recentGet(); return r.length ? `<p class="r
 $('#find').addEventListener('keydown', e => { if (e.key === 'Enter') recentSave($('#find').value); });
 $('#list').addEventListener('click', e => { if ($('#find').value.trim().length >= 2 && e.target.closest('button[data-goto],button[data-npc],button[data-mob],button[data-title],button[data-r],button[data-map]')) recentSave($('#find').value); }, true);
 $('#find').addEventListener('input', e => { navStack.length = 0; listView(e.target.value); });
+$('#fclear').onclick = () => { $('#find').value = ''; navStack.length = 0; listView(''); $('#find').focus(); };
 const refresh = () => { setMe(); updateChar(); if (!D) return; if (sel && sel.kind === 'route') return routeView(); if (sel) select(sel.kind, sel.id, false); else listView($('#find').value); };
 $('#list').addEventListener('input', e => { if (e.target.id === 'qfFrom' || e.target.id === 'qfTo') { QF[e.target.id === 'qfFrom' ? 'from' : 'to'] = e.target.value; try { localStorage.setItem('pw-qf', JSON.stringify(QF)); } catch (er) {} rerenderQuests(); } });
 $('#list').addEventListener('change', e => { if (e.target.id === 'showItem') { showItem = e.target.checked; select(sel.kind, sel.id, false); } });
@@ -1803,6 +1820,12 @@ map.on('moveend', frontQ);
 // основа локації: мальована «мапа гри» (звичайна) зверху мінімапи або лише мінімапа
 let baseMode = 'game';
 try { baseMode = localStorage.getItem('pw-base') || 'game'; } catch (e) {}
+// підказка перемикача каже, що зараз показано і що дасть клік
+function showBase() {
+  const mini = baseMode === 'mini';
+  $('#basechk').checked = mini;
+  $('#basesel').title = mini ? 'Зараз мінімапа (рельєф) — вимкніть, щоб повернути мапу гри' : 'Зараз мапа гри — увімкніть, щоб показати мінімапу (рельєф)';
+}
 function applyBase() {
   // «Мапа гри»: лише мальована картинка (без мінімапи під нею — щоб не просвічувала під час підвантаження); інакше — мінімапа з рельєфом
   if (gameTile) { gameTile.remove(); gameTile = null; }
@@ -1831,12 +1854,12 @@ function setMap(id) {
   if (id) {
     const m = D.maps[id];
     worldTiles.forEach(l => l.remove()); zoneLayer.remove();
-    $('#basesel').hidden = !m.game || !!m.onlyGame; $('#basesel').value = baseMode;
+    $('#basesel').hidden = !m.game || !!m.onlyGame; showBase();
     applyBase();
     instZones = L.geoJSON({type: 'FeatureCollection', features: m.zones || []}, {style: styleZone, onEachFeature: (f, l) => {
       zoneLyr[f.properties.id] = l;
       l.on('click', () => select('z', f.properties.id, false));
-      l.on('mouseover', () => { if (m.onlyGame) return; if (!isSel('z', f.properties.id)) l.setStyle(cfg.borders ? {fillOpacity: .08} : {opacity: .9, fillOpacity: .12}); });
+      l.on('mouseover', () => { if (m.onlyGame) return; if (!isSel('z', f.properties.id)) l.setStyle(onPaint() ? {opacity: .9, weight: zw(), fillOpacity: .12} : cfg.borders ? {fillOpacity: .08} : {opacity: .9, fillOpacity: .12}); });
       l.on('mouseout', () => l.setStyle(styleZone(f)));
       l.bindTooltip(() => zoneTip(f), {sticky: true, direction: 'top', offset: [0, -8]});
     }}).addTo(map);
@@ -2261,7 +2284,7 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   worldTiles.forEach(l => l.addTo(map));
   $('#mapsel').innerHTML = '<option value="">Світ</option>' + mapsOrdered().map(([id, m]) => `<option value="${id}">${esc(m.name)}</option>`).join('');
   $('#mapsel').hidden = !Object.keys(D.maps || {}).length;
-  $('#basesel').onchange = e => { baseMode = e.target.value; try { localStorage.setItem('pw-base', baseMode); } catch (err) {} applyBase(); };
+  $('#basechk').onchange = e => { baseMode = e.target.checked ? 'mini' : 'game'; showBase(); try { localStorage.setItem('pw-base', baseMode); } catch (err) {} applyBase(); if (instZones) instZones.setStyle(styleZone); };
   $('#mapsel').onchange = e => { setMap(e.target.value); if (e.target.value) select('map', e.target.value, false); else listView($('#find').value); };
   setBase(b, .15);
   map.fitBounds(b, {paddingTopLeft: [0, 60], paddingBottomRight: panelPad()});
