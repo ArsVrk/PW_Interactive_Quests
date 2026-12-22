@@ -627,7 +627,9 @@ let CNT = 0;
 const recount = () => { const c = curChar(); CNT = c && D && QK.size ? stats(c).q : 0; };
 const rewardN = x => x._rw ?? (x._rw = (/^Нагорода (\d+) завдань$/.exec(x.n) || [0, 0])[1] * 1);
 const rewardLocked = x => !!curChar() && rewardN(x) > CNT && !isDone(x);
-const exBlocked = x => !!x.ex && !isDone(x) && x.ex.some(id => { const y = questById.get(id); return !!y && isDone(y); });
+const doneId = id => { const y = questById.get(id); return !!y && isDone(y); };
+// x.blk — квести, після яких цей уже не отримати (забирають потрібний для нього предмет)
+const exBlocked = x => !isDone(x) && [...x.ex || [], ...x.blk || []].some(doneId);
 const isTitleDone = (c, s) => !!curChar()?.t[c + '.' + s];
 // усі квести видно; відмітити можна лише ті, що підходять персонажу за класом, статтю й расою (canMark)
 const okForMe = (x, m) => (m.cls === '' || !x.cl.length || x.cl.includes(+m.cls)) && (!m.sex || !x.sx || x.sx === +m.sex);
@@ -972,10 +974,11 @@ function qItem(x) {
     `<div class="qm">${pinBtn(x)}${esc(x.c)} · ${who}${x.gp && !x.src ? ' ' + btnXY(x.gp) : ''}${x.e ? ` · ${x.e.toLocaleString('uk-UA')} досв.` : ''}${(stepsOfQuest.get(x.id) || []).length ? ' · <span class="ti">⚔ ' + titleBtns(stepsOfQuest.get(x.id), 2) + '</span>' : x.t.length ? ' · <span class="ti">⚔ титул</span>' : ''}${x.k === false ? ` · <span class="nc" tabindex="0" data-tip="Повторюваний квест: не додається до лічильника виконаних завдань.">не рахується</span>` : ''}` +
     (hi ? `<span class="bd hi">потрібен ${x.l} рівень</span>` : '') + (lo ? `<span class="bd hi">лише рівні ${x.l}–${x.lx}</span>` : '') +
     (x.cl.length && x.cl.length < 10 && !(ck && !lockR) ? `<span class="bd">лише: ${x.cl.map(c => esc(CLS[c] || 'клас ' + c)).join(', ')}</span>` : '') +
-    (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') + `</div>` +
+    (x.sx && !(ck && !lockR) ? `<span class="bd">лише ${x.sx === 1 ? 'чол.' : 'жін.'}</span>` : '') +
+    (x.st && !(ck && !lockR) && !tooEarly(x) ? `<span class="bd">лише ${CULT[sideOf(x)]}, ${x.st % 10 + 1}-й ступінь</span>` : '') + `</div>` +
     (tooEarly(x) ? `<div class="lock">🔒 Потрібна культивація: ${CULT_NAMES[x.st] || CULT[sideOf(x)] + ', ' + (x.st % 10 + 1) + '-й ступінь'}</div>` : '') +
     (rewardLocked(x) ? `<div class="lock">🔒 Потрібно ${rewardN(x)} виконаних завдань (зараз ${CNT})</div>` : '') +
-    (exBlocked(x) ? `<div class="lock">🔀 Обрано іншу гілку: ${x.ex.map(id => questById.get(id)).filter(y => y && isDone(y)).map(y => go(y.id, y.n)).join(', ')}</div>` : '') +
+    (exBlocked(x) ? [[x.ex, 'Обрано іншу гілку'], [x.blk, 'Потрібний предмет уже віддано в квесті']].map(([ids, why]) => { const ys = (ids || []).filter(doneId).map(id => questById.get(id)); return ys.length ? `<div class="lock">🔀 ${why}: ${ys.map(y => go(y.id, y.n)).join(', ')}</div>` : ''; }).join('') : '') +
     (x.pre.length && !preDone(x) && !isDone(x) ? `<div class="lock"><span class="lk" tabindex="0" data-tip="Квест з’являється в NPC лише після виконання попереднього (назва — посилання). Кожен квест рахується один раз; кроки сюжету — кожен окремо, підквести всередині квесту — ні.">🔒</span> після: ${preMissing(x).map(g => g.map(p => go(p[0], p[1])).join(' або ')).join(', ')}</div>` : '') + `</div></div>` +
     `<div class="qd">` +
     (x.src ? `<p>Квест дає предмет «${esc(x.src[1])}»${x.src[2] ? ': ' + esc(x.src[2].split('\n')[0]) : ''}. Звідки береться сам предмет — невідомо (здобич чи нагорода).</p>` : '') +
@@ -1979,7 +1982,7 @@ function progress(c) {
   const done = stats(c).q;
   const titleQ = Object.keys(c.q).filter(id => QK.has(+id) && isTitleQ(QK.get(+id))).length;     // квести, що видають титули (гра рахує їх як звичайні)
   let open = 0, locked = 0;
-  for (const x of QK.values()) if (!c.q[x.id] && !isTitleQ(x) && !(x.ex && x.ex.some(id => id < x.id)) && x.l <= 105 && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult})) { if (x.l <= (c.lvl || 105)) open++; else locked++; }
+  for (const x of QK.values()) if (!c.q[x.id] && !isTitleQ(x) && !(x.ex && x.ex.some(id => id < x.id)) && !(x.blk && x.blk.some(id => c.q[id])) && x.l <= 105 && canMark(x, {cls: String(c.cls), sex: c.sex, cult: c.cult})) { if (x.l <= (c.lvl || 105)) open++; else locked++; }
   const next = MILES.find(v => v > done);
   return {done, titleQ, open, locked, next, potential: done + open + locked};
 }
