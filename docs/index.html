@@ -378,6 +378,8 @@ const panelPad = () => document.body.classList.contains('closed') ? [0, 0] : isM
 const map = L.map('map', {crs: L.CRS.Simple, minZoom: -5, maxZoom: 1, zoomSnap: 0.25, zoomDelta: 0.5,
   wheelPxPerZoomLevel: 90, renderer: L.canvas({padding: 0.6, tolerance: L.Browser.mobile ? 12 : 3}), attributionControl: false, boxZoom: false});
 const regLabels = L.layerGroup(), zoneLabels = L.layerGroup(), marks = L.layerGroup().addTo(map), qMarks = L.layerGroup().addTo(map);
+map.createPane('targets').style.zIndex = 620;      // над мітками, під підказками
+const targetSvg = L.svg({pane: 'targets'});
 const icon = (cls, html, bg) => L.divIcon({className: '', html: `<div class="${cls}"${bg ? ` style="background:${bg}"` : ''}>${html}</div>`, iconSize: [0, 0]});
 
 // --- налаштування (зберігаються в браузері)
@@ -516,7 +518,7 @@ const hoverLayer = L.layerGroup().addTo(map);
 function hoverPts(t) {
   if (t.dataset.npc && npcs.has(t.dataset.npc)) { const n = npcs.get(t.dataset.npc); return (n.mp || '') === curMap ? [n.pos] : []; }
   if (t.dataset.q) { const x = questById.get(+t.dataset.q); const n = x && qNpc.get(x.id); return n && (n.mp || '') === curMap ? [n.pos] : []; }
-  if (t.dataset.c) { const c = D.chains.find(c => c.n == t.dataset.c), st = c && c.steps.find(s => s.k == t.dataset.k); return st ? (st.pins || []).filter(p => p[2] !== 'npc').map(p => [p[0], p[1]]).concat(st.pts.length && !(st.pins || []).length ? st.pts : []) : []; }
+  if (t.dataset.c) { const c = D.chains.find(c => c.n == t.dataset.c), st = c && c.steps.find(s => s.k == t.dataset.k); return st ? stepRefs(st).flatMap(r => nearStep(st, r.pts)).slice(0, 40).concat(guidePins(st).map(p => [p[0], p[1]])) : []; }
   if (t.dataset.mob && mobs.has(t.dataset.mob)) return mobs.get(t.dataset.mob).pts.slice(0, 40);
   return [];
 }
@@ -1302,7 +1304,7 @@ function select(kind, id, focus, fromBack = false) {
     const n1 = npcs.get(id), all = (n1.pts || []).filter(p => (n1.mp || '') === curMap && true);
     const ll = L.latLng(toLL(n1.pos));
     map.flyToBounds(all.length > 1 ? L.latLngBounds(all.map(toLL)).pad(.15) : L.latLngBounds(ll, ll), {maxZoom: all.length > 1 ? -0.5 : Math.max(map.getZoom(), -0.25), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .6});
-  } else if (focus && kind !== 'out' && kind !== 'map') {
+  } else if (focus && (kind === 'r' || kind === 'z')) {      // інші списки («Всі завдання», поза світом, карта) своєї області не мають
     const zs = kind === 'r' ? regById[id].properties.zones : [id];
     const b = zs.reduce((acc, z) => acc ? acc.extend(zoneLyr[z].getBounds()) : L.latLngBounds(zoneLyr[z].getBounds().getSouthWest(), zoneLyr[z].getBounds().getNorthEast()), null);
     if (b) map.flyToBounds(b, {padding: [30, 30], duration: .6});
@@ -1398,7 +1400,7 @@ function drawMarks(qs, cs) {
     for (const c of cs) for (const s of c.steps) {
       const go = () => { const li = document.querySelector(`.step[data-c="${c.n}"][data-k="${s.k}"]`); if (li) { markStep(li); li.scrollIntoView({block: 'center', behavior: 'smooth'}); } };
       const name = esc(s.game || s.guide || 'проміжний квест'), seen = new Set();
-      (s.pins || s.pts.map(p => [p[0], p[1], 'start'])).forEach(([x, z, kind], i) => {
+      guidePins(s).forEach(([x, z, kind], i) => {
         const p = [x, z], ll = toLL(p); seen.add(x + ',' + z);
         if (kind === 'go' || kind === 'tp' || kind === 'start') {     // «прилетіти сюди»: прапорець у кольорі ланцюга + пунктирне коло зони
           L.circleMarker(ll, {radius: kind === 'start' ? 16 : 12, color: col(c.n), weight: 2, dashArray: '4 3', fillColor: col(c.n), fillOpacity: .15, interactive: false}).addTo(marks);
@@ -1497,23 +1499,40 @@ function gotoQuest(id) {  // посилання «після / далі»: ві�
   const li = document.querySelector(`.qs>li[data-q="${id}"]`);
   if (li) { li.classList.remove('on'); openQuest(id, false); li.scrollIntoView({block: 'center', behavior: 'smooth'}); }
 }
-// крок титулу: підсвітити в списку й показати на мапі точки його мобів (червоні)
+// цілі кроку титулу (NPC, моби, шахти) з їхніми справжніми місцями на поточній карті; line — лише названі в цьому рядку
+function stepRefs(s, line) {
+  const out = [], has = g => line === undefined || line.includes(g);
+  for (const [g, id] of Object.entries(s.nk || {})) { const n = has(g) && npcs.get(String(id)); if (n) out.push({kind: 'n', key: n.key, name: n.name, pts: (n.mp || '') === curMap ? n.pts || [n.pos] : []}); }
+  const things = Object.entries(s.mk || {}).map(([g, k]) => [g, mobKeyOf(k)]).concat(Object.entries(s.ik || {}).map(([g, id]) => [g, 'mine:' + id]));
+  for (const [g, key] of things) { const m = has(g) && mobs.get(key); if (m) out.push({kind: m.mine ? 'mine' : 'm', key, name: m.name + (m.level ? ' ' + m.level : ''), pts: (m.mp || '') === curMap ? m.pts : []}); }
+  if (line === undefined && !Object.keys(s.mk || {}).length) for (const [name, lvl, sp] of s.mobs || []) out.push({kind: 'm', key: mobKey(name, lvl), name: name + (lvl ? ' ' + lvl : ''), pts: sp});      // моби квесту без назви в рядках
+  return out;
+}
+// з гайду на мапі лишаються виклик, «долетіти» й телепорт; мітки цілей — лише там, де нема самого NPC, моба чи шахти
+function guidePins(s) {
+  const real = stepRefs(s).flatMap(r => r.pts);
+  const skip = new Set();
+  for (const t of s.todo || []) if (stepRefs(s, t).some(r => r.pts.length)) for (const c of t.matchAll(COORD)) skip.add(`${c[2] * 10 - 4000},${c[3] * 10 - 5500}`);
+  return (s.pins || s.pts.map(p => [p[0], p[1], 'start'])).filter(([x, z, kind]) => kind !== 'npc' || (!skip.has(`${x},${z}`) && !real.some(p => dist(p, [x, z]) < 150)));
+}
+// місця цілі поруч із кроком: руда чи моб бувають у сотнях місць, тож не охоплюємо всю карту
+const nearStep = (s, pts) => { const near = pts.filter(p => s.pts.some(a => dist(p, a) < 500)); return near.length ? near : !s.pts.length || !pts.length ? pts : [pts.reduce((a, b) => dist(b, s.pts[0]) < dist(a, s.pts[0]) ? b : a)]; };
+// крок титулу: підсвітити в списку й показати на мапі, де стоять його NPC, моби й шахти; повертає точки, до яких летіти
 function markStep(li) {
   document.querySelectorAll('.step.on').forEach(e => e.classList.remove('on')); li.classList.add('on');
   curStep = `${li.dataset.c}.${li.dataset.k}`; curQuest = 0; syncHash();
   qMarks.clearLayers();
-  const c = D.chains.find(c => c.n == li.dataset.c), s = c && c.steps.find(s => s.k == li.dataset.k), pts = [];
-  for (const [name, id, sp] of (s && s.npcs) || []) for (const p of sp) {   // НПС для розмов (жовті круги з іменем)
-    pts.push(p);
-    L.circleMarker(toLL(p), {radius: 6, color: '#3a2a00', weight: 1.5, fillColor: '#ffd75e', fillOpacity: 1}).addTo(qMarks)
-      .bindTooltip(esc(name), {direction: 'top', offset: [0, -5]}).on('click', () => { if (id) select('n', String(id), true); });
+  const c = D.chains.find(c => c.n == li.dataset.c), s = c && c.steps.find(s => s.k == li.dataset.k), fit = [];
+  if (!s) return fit;
+  for (const r of stepRefs(s)) {
+    if (!r.pts.length) continue;
+    fit.push(...nearStep(s, r.pts));
+    const [color, fill] = r.kind === 'n' ? ['#3a2a00', '#ffd75e'] : r.kind === 'mine' ? ['#002a10', '#2fe673'] : ['#2a0000', '#ff5a4a'];
+    for (const p of r.pts) L.circleMarker(toLL(p), {renderer: targetSvg, radius: 8.5, color: '#fff', weight: 2, fillOpacity: 0, interactive: false}).addTo(qMarks);      // білий обід: видно й серед «Усіх мобів» і «Шахт»
+    for (const p of r.pts) L.circleMarker(toLL(p), {renderer: targetSvg, radius: 6, color, weight: 1.5, fillColor: fill, fillOpacity: 1}).addTo(qMarks)
+      .bindTooltip(esc(r.name), {direction: 'top', offset: [0, -5]}).on('click', () => { if (r.kind === 'n' ? npcs.has(r.key) : mobs.has(r.key)) select(r.kind === 'n' ? 'n' : 'm', r.key, true); });
   }
-  for (const [name, lvl, sp] of (s && s.mobs) || []) for (const p of sp) {
-    pts.push(p);
-    L.circleMarker(toLL(p), {radius: 5, color: '#2a0000', weight: 1.5, fillColor: '#ff5a4a', fillOpacity: 1}).addTo(qMarks)
-      .bindTooltip(`${esc(name)}${lvl ? ' ' + lvl : ''}`, {direction: 'top', offset: [0, -4]});
-  }
-  return pts;
+  return fit;
 }
 
 // --- гайд квестів персонажа: доступні / виконані, за рівнями, ланцюги гілками, поради по спільних мобах
@@ -1747,10 +1766,11 @@ $('#list').addEventListener('click', e => {
     return;
   }
   if (t.classList.contains('step')) {
-    const mobPts = markStep(t);
+    const found = markStep(t);
     const c = D.chains.find(c => c.n == t.dataset.c), s = c.steps.find(s => s.k == t.dataset.k);
-    if (mobPts.length) { map.flyToBounds(L.latLngBounds(s.pts.concat(mobPts).map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
-    else if (s.pts.length) { const ll = L.latLng(toLL(s.pts[0])); map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.5), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
+    const fit = found.concat(guidePins(s).map(p => [p[0], p[1]]));
+    if (fit.length > 1) { map.flyToBounds(L.latLngBounds(fit.map(toLL)).pad(.2), {maxZoom: 0, paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
+    else if (fit.length || s.pts.length) { const ll = L.latLng(toLL(fit[0] || s.pts[0])); map.flyToBounds(L.latLngBounds(ll, ll), {maxZoom: Math.max(map.getZoom(), -0.5), paddingTopLeft: [0, 60], paddingBottomRight: panelPad(), duration: .5}); }
     return;
   }
   if (t.dataset.q) openQuest(+t.dataset.q, true);
