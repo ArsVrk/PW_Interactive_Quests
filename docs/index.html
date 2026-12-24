@@ -686,7 +686,7 @@ function chainsSel() {
   if (sel.kind === 'n' || sel.kind === 'm') {   // кроки титулів, де цей НПС / моб згадується
     const list = (sel.kind === 'n' ? stepsOfNpc : stepsOfMob).get(sel.id) || [], by = new Map();
     for (const [c, st] of list) { if (!by.has(c)) by.set(c, []); by.get(c).push(st); }
-    return [...by].map(([c, sts]) => ({...c, steps: sts.sort((a, b) => a.k - b.k)}));
+    return [...by].map(([c, sts]) => ({...c, all: c.steps, steps: sts.sort((a, b) => a.k - b.k)}));
   }
   const zs = new Set(zonesOfSel());
   return D.chains.filter(c => c.steps.some(s => s.zs.some(z => zs.has(z))));
@@ -1137,15 +1137,23 @@ function questsTab(list) {
     (sel && sel.kind === 'all' ? levelBands(foreign, true) : `<ul class="qs dim">${foreign.map(qItem).join('')}</ul>`));
   return out.join('');
 }
-function todoHtml(t, st) {
-  let h = esc(t);
-  const link = (g, attr, val) => { const e = esc(g); h = h.replace(e, `<button class="qlink" data-${attr}="${esc(String(val))}">${e}</button>`); };
-  if (st) { for (const [g, id] of Object.entries(st.nk || {})) link(g, 'npc', id); for (const [g, key] of Object.entries(st.mk || {})) link(g, 'mob', mobKeyOf(key))
-    for (const [g, id] of Object.entries(st.ik || {})) {      // шахта / трава: назва з гайду → сторінка шахти; якщо в грі вона інша — підказка
-      const k = 'mine:' + id, m = mobs.get(k); if (!m) continue;
-      h = h.replace(esc(g), `<button class="qlink" data-mob="${esc(k)}">⛏ ${esc(m.name)}</button>`);      // назва шахти — як у грі
+function todoHtml(t, st) {      // назви з гайду замінюються назвами з гри й стають посиланнями, як у завданнях
+  const cut = [];      // [з, по, посилання]
+  if (st) {
+    const refs = [...Object.entries(st.nk || {}).map(([g, id]) => [g, 'npc', String(id)]), ...Object.entries(st.mk || {}).map(([g, key]) => [g, 'mob', mobKeyOf(key)]),
+      ...Object.entries(st.ik || {}).map(([g, id]) => [g, 'mine', 'mine:' + id])].sort((a, b) => b[0].length - a[0].length);      // шахта / трава
+    for (const [g, kind, val] of refs) {
+      const i = kind === 'mine' ? t.lastIndexOf(g) : t.indexOf(g), m = kind === 'npc' ? npcs.get(val) : mobs.get(val);
+      if (i < 0 || !m) continue;
+      let n = g.length, html = `<button class="qlink" data-${kind === 'npc' ? 'npc' : 'mob'}="${esc(val)}">${kind === 'mine' ? '⛏ ' : ''}${esc(m.name)}</button>`;
+      const lv = kind === 'mob' && m.level && /^\s*\(\d+\)/.exec(t.slice(i + n));      // рівень теж із гри
+      if (lv) { n += lv[0].length; html += ` (${m.level})`; }
+      if (!cut.some(c => i < c[1] && i + n > c[0])) cut.push([i, i + n, html]);
     }
   }
+  let h = '', at = 0;
+  for (const [from, to, html] of cut.sort((a, b) => a[0] - b[0])) { h += esc(t.slice(at, from)) + html; at = to; }
+  h += esc(t.slice(at));
   return h.replace(COORD, (m, a, X, Y, h) => `<button class="cd" data-x="${X * 10 - 4000}" data-z="${Y * 10 - 5500}" title="Клік — скопіювати й показати на мапі">${X} ${Y}</button>`);
 }
 // рядок «що зробити» кроку: значок за типом, початок угорі, здача внизу
@@ -1160,14 +1168,15 @@ function stepLines(s) {
   }
   return L.start.join('') + L.goal.join('') + L.info.join('') + L.end.join('');
 }
+const stepNo = (c, k) => (c.all || c.steps)[k - 1];
 // порядок показу: за глибиною графа; кроки з однаковими попередниками й без залежності між собою — «паралельні»
 function stepOrder(c) {
-  const depth = {}, d = k => depth[k] ?? (depth[k] = Math.max(-1, ...c.steps[k - 1].after.map(d)) + 1);
+  const depth = {}, d = k => depth[k] ?? (depth[k] = Math.max(-1, ...stepNo(c, k).after.map(d)) + 1);
   c.steps.forEach(s => d(s.k));
   return [...c.steps].sort((a, b) => depth[a.k] - depth[b.k] || a.k - b.k).map(s => ({s, depth: depth[s.k]}));
 }
 function stepHtml(c, s, zs, par) {
-  const done = isTitleDone(c.n, s.k), names = k => c.steps[k - 1].game || c.steps[k - 1].guide || ('етап ' + k);
+  const done = isTitleDone(c.n, s.k), names = k => stepNo(c, k).game || stepNo(c, k).guide || ('етап ' + k);
   const ttl = s.game || s.guide || (s.quests && s.quests[0]) || 'Проміжний квест';
   const after = s.after.length && !(s.after.length === 1 && s.after[0] === s.k - 1 && !par)
     ? `<div class="aft">після: ${s.after.map(k => `<button class="qlink" data-stepgo="${c.n}.${k}">${s.has_title === false ? '' : ''}${k}. ${esc(names(k))}</button>`).join(', ')}</div>` : '';
