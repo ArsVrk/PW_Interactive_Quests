@@ -776,7 +776,12 @@ function applyHash() {
   tab = P.get('t') === 'n' ? 'n' : P.get('t') ? 't' : 'q';
   if (P.has('q')) { $('#find').value = P.get('q'); navStack.length = 0; listView(P.get('q')); return true; }
   if (h === 'route') { routeView(); return true; }
-  if (h === 'all' || P.has('all')) { select('all', 0, false); return true; }
+  if (h === 'all' || P.has('all')) {
+    select('all', 0, false);
+    if (P.get('quest')) gotoQuest(+P.get('quest'));
+    if (P.get('step')) gotoTitle(P.get('step'));
+    return true;
+  }
   if (h === 'guide' || P.has('guide')) { tab = P.get('g') === 'next' ? 'n' : 'q'; select('all', 0, false); return true; }      // старе посилання на гайд
   let ok = true;
   if (P.has('map') && D.maps[P.get('map')]) select('map', P.get('map'), false);
