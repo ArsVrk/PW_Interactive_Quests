@@ -1178,6 +1178,12 @@ function stepLines(s) {
   return L.start.join('') + L.goal.join('') + L.info.join('') + L.end.join('');
 }
 const stepNo = (c, k) => (c.all || c.steps)[k - 1];
+// крок пройдено: титул отримано; проміжний етап титулу не дає — він пройдений, якщо виконано його квест або вже пройдено наступний після нього крок
+function stepPassed(c, s) {
+  if (s.has_title) return isTitleDone(c.n, s.k);
+  const ids = (s.qid || []).filter(id => questById.has(id));
+  return (ids.length > 0 && ids.every(doneId)) || (c.all || c.steps).some(n => n.after.includes(s.k) && stepPassed(c, n));
+}
 // порядок показу: за глибиною графа; кроки з однаковими попередниками й без залежності між собою — «паралельні»
 function stepOrder(c) {
   const depth = {}, d = k => depth[k] ?? (depth[k] = Math.max(-1, ...stepNo(c, k).after.map(d)) + 1);
@@ -1185,7 +1191,7 @@ function stepOrder(c) {
   return [...c.steps].sort((a, b) => depth[a.k] - depth[b.k] || a.k - b.k).map(s => ({s, depth: depth[s.k]}));
 }
 function stepHtml(c, s, zs, par) {
-  const done = isTitleDone(c.n, s.k), names = k => stepNo(c, k).game || stepNo(c, k).guide || ('етап ' + k);
+  const done = stepPassed(c, s), names = k => stepNo(c, k).game || stepNo(c, k).guide || ('етап ' + k);
   const ttl = s.game || s.guide || (s.quests && s.quests[0]) || 'Проміжний квест';
   const after = s.after.length && !(s.after.length === 1 && s.after[0] === s.k - 1 && !par)
     ? `<div class="aft">після: ${s.after.map(k => `<button class="qlink" data-stepgo="${c.n}.${k}">${s.has_title === false ? '' : ''}${k}. ${esc(names(k))}</button>`).join(', ')}</div>` : '';
@@ -1203,8 +1209,8 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.matches && 
 function titlesTab(cs) {
   if (!cs.length) return '<p class="empty">Кроків ланцюжків титулів із гайду тут немає.</p>';
   const zs = new Set(zonesOfSel());
-  // «Доступні» — титули, яких ще нема (і проміжні етапи), «Виконані» — отримані, «Всі» — усе
-  const show = (c, s) => !curChar() || QMODE === 'all' || (QMODE === 'done' ? s.has_title && isTitleDone(c.n, s.k) : !(s.has_title && isTitleDone(c.n, s.k)));
+  // «Доступні» — ще не пройдені кроки, «Виконані» — пройдені (отримані титули й проміжні етапи перед ними), «Всі» — усе
+  const show = (c, s) => !curChar() || QMODE === 'all' || (QMODE === 'done') === stepPassed(c, s);
   const out = cs.map(c => {
     const have = c.steps.filter(s => s.has_title), got = have.filter(s => isTitleDone(c.n, s.k)).length;
     const ord = stepOrder(c).filter(x => show(c, x.s)); let html = '';
@@ -2199,20 +2205,31 @@ function applyLive(list) {
   for (const r of list) {
     if (!r || typeof r.name !== 'string' || typeof r.cls !== 'number' || !r.q) continue;
     const name = r.name.slice(0, 24), sig = JSON.stringify([r.cls, r.sex, r.lvl, r.cult, r.cultv, r.q, r.t]);
-    let c = store.list.find(x => x.id === r.id) || store.list.find(x => x.name === name);
-    if (c && liveSeen.get(name) === sig) { if (Number.isFinite(r.xp) && c.xp !== r.xp) { c.xp = r.xp; save = true; } continue; }
-    if (c && !Object.keys(r.q).length && Object.keys(c.q).length > 20) continue;      // порожній список — гра ще вантажиться
-    liveSeen.set(name, sig);
-    const v = {cls: r.cls, sex: r.sex === 2 ? 2 : 1, lvl: Math.max(1, Math.min(105, +r.lvl || 105)), q: {...r.q}, t: {...r.t}};
-    for (const [id] of window.autoFor(r.cls)) v.q[id] = 1;
-    if (r.cult === 'heaven' || r.cult === 'hell') v.cult = r.cult;
-    if (Number.isFinite(r.cultv)) v.cultv = r.cultv;
-    if (Number.isFinite(r.xp)) v.xp = r.xp;
-    if (!c) { store.list.push({id: String(r.id || 'c' + Date.now().toString(36)), name, cult: '', ...v}); changed = true; news.push(`Додано персонажа «${name}» з гри`); continue; }
-    if (key(c) === key({...c, ...v})) { Object.assign(c, v); save = true; continue; }
-    const done = Object.keys(v.q).filter(i => !c.q[i]);
-    if (done.length) news.push(`${name}: виконано ` + done.slice(0, 3).map(i => `«${(questById.get(+i) || QK.get(+i) || {n: '№ ' + i}).n}»`).join(', ') + (done.length > 3 ? ` і ще ${done.length - 3}` : ''));
-    Object.assign(c, v); changed = true;
+    // той самий персонаж міг опинитися на сайті двічі (посиланням і з файлу) — оновлюються всі його записи; вибраний — першим, щоб підказка була про нього
+    const same = store.list.filter(x => x.id === r.id || x.name === name).sort((x, y) => (y.id === store.cur) - (x.id === store.cur));
+    const fresh = () => {
+      const v = {cls: r.cls, sex: r.sex === 2 ? 2 : 1, lvl: Math.max(1, Math.min(105, +r.lvl || 105)), q: {...r.q}, t: {...r.t}};
+      for (const [id] of window.autoFor(r.cls)) v.q[id] = 1;
+      if (r.cult === 'heaven' || r.cult === 'hell') v.cult = r.cult;
+      if (Number.isFinite(r.cultv)) v.cultv = r.cultv;
+      if (Number.isFinite(r.xp)) v.xp = r.xp;
+      return v;
+    };
+    if (!same.length) {
+      const c = {id: String(r.id || 'c' + Date.now().toString(36)), name, cult: '', ...fresh()};
+      store.list.push(c); liveSeen.set(c.id, sig); changed = true; news.push(`Додано персонажа «${name}» з гри`); continue;
+    }
+    let told = false;
+    for (const c of same) {
+      if (liveSeen.get(c.id) === sig) { if (Number.isFinite(r.xp) && c.xp !== r.xp) { c.xp = r.xp; save = true; } continue; }
+      if (!Object.keys(r.q).length && Object.keys(c.q).length > 20) continue;      // порожній список — гра ще вантажиться
+      liveSeen.set(c.id, sig);
+      const v = fresh();
+      if (key(c) === key({...c, ...v})) { Object.assign(c, v); save = true; continue; }
+      const done = Object.keys(v.q).filter(i => !c.q[i]);
+      if (done.length && !told) { told = true; news.push(`${name}: виконано ` + done.slice(0, 3).map(i => `«${(questById.get(+i) || QK.get(+i) || {n: '№ ' + i}).n}»`).join(', ') + (done.length > 3 ? ` і ще ${done.length - 3}` : '')); }
+      Object.assign(c, v); changed = true;
+    }
   }
   if (!store.cur && store.list.length) { store.cur = store.list[0].id; changed = true; }
   if (changed || save) saveStore();
@@ -2300,8 +2317,9 @@ $('#impfile').onchange = async e => {
     for (const c of list) {
       if (!c || typeof c.name !== 'string' || typeof c.cls !== 'number') continue;
       const clean = {id: String(c.id || 'c' + Math.random().toString(36).slice(2, 8)), name: c.name.slice(0, 24), cls: c.cls, sex: c.sex === 2 ? 2 : 1, lvl: Math.max(1, Math.min(105, +c.lvl || 105)), cult: ['heaven', 'hell'].includes(c.cult) ? c.cult : undefined, cultv: Number.isFinite(+c.cultv) && c.cultv !== null ? +c.cultv : undefined, q: c.q && typeof c.q === 'object' ? c.q : {}, t: c.t && typeof c.t === 'object' ? c.t : {}};
-      const i = store.list.findIndex(x => x.id === clean.id);
-      if (i >= 0) { if (clean.cult === undefined) clean.cult = store.list[i].cult; if (clean.cultv === undefined) clean.cultv = store.list[i].cultv; store.list[i] = clean; upd++; } else { store.list.push(clean); add++; }
+      let i = store.list.findIndex(x => x.id === clean.id);
+      if (i < 0) i = store.list.findIndex(x => x.name === clean.name);      // той самий персонаж, доданий раніше посиланням чи вручну: не створюємо другий запис
+      if (i >= 0) { clean.id = store.list[i].id; if (clean.cult === undefined) clean.cult = store.list[i].cult; if (clean.cultv === undefined) clean.cultv = store.list[i].cultv; store.list[i] = clean; upd++; } else { store.list.push(clean); add++; }
     }
     if (!store.cur && store.list.length) store.cur = store.list[0].id;
     saveStore(); charForm = null; refresh(); renderChars();
