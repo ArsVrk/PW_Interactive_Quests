@@ -1008,7 +1008,10 @@ function qFilter(list) {
   return list.filter(x => x.l >= f && x.l <= t && (!c || modePass(x)));
 }
 // лічильники для кнопок «Доступні / Виконані / Всі» і назв вкладок: a — доступні (не виконані й можна взяти зараз), d — виконані, n — усі
-const qCounts = qs => curChar() ? {a: qs.filter(x => !isDone(x) && availX(x)).length, d: qs.filter(isDone).length, n: qs.length} : {a: qs.length, d: 0, n: qs.length};
+// у картці НПС до чисел входять і квести, які тут лише здають (список «Здати тут»)
+const turnAll = () => sel && sel.kind === 'n' ? npcs.get(sel.id).turn.filter(x => okFor(x) && !isHid(x)) : [];
+const withTurn = qs => [...new Set([...qs, ...turnAll()])];
+const qCounts = list => { const qs = withTurn(list); return curChar() ? {a: qs.filter(x => !isDone(x) && availX(x)).length, d: qs.filter(isDone).length, n: qs.length} : {a: qs.length, d: 0, n: qs.length}; };
 const tCounts = cs => { const t = cs.flatMap(c => c.steps.filter(st => st.has_title).map(st => [c.n, st.k])), d = curChar() ? t.filter(([n, k]) => isTitleDone(n, k)).length : 0; return {a: t.length - d, d, n: t.length}; };
 const MODE_NAMES = {avail: 'Доступні', done: 'Виконані', all: 'Всі'};
 function chipsHtml(cnt) {
@@ -1034,7 +1037,7 @@ function rerenderQuests() {
   if (!sel || tab !== 'q' || !$('#tab')) return;
   const qs = questsSel(), f = qFilter(qs);
   $('#tab').innerHTML = questsTab(qs) + turnHtml();
-  const n = $('#qfcnt'); if (n) n.textContent = qfOn() ? `показано ${f.length} з ${qs.length}` : '';
+  const n = $('#qfcnt'); if (n) n.textContent = qfOn() ? `показано ${qFilter(withTurn(qs)).length} з ${withTurn(qs).length}` : '';
   const r = $('[data-qf="reset"]'); if (r) r.hidden = !qfOn();
   updateCounts();
   if (sel.kind === 'all') marks.clearLayers(); else drawMarks(f, chainsSel());      // у «Всіх завданнях» точок на мапі нема
@@ -1094,6 +1097,7 @@ function questsTab(list) {
   const total = list.length; list = qFilter(list);
   const nItem = questsAll().filter(x => x.src || isDaily(x)).length;
   const opt = nItem ? `<label class="opt"><input type="checkbox" id="showItem"${showItem ? ' checked' : ''}> Івенти, щоденні й квести з предметів (${nItem}) — не рахуються в лічильник («Книга наставників», «Нагорода Добру, Кара Злу», «Оригінал», «Оракул» тощо)</label>` : '';
+  if (!list.length && qFilter(turnAll()).length) return opt;
   if (!list.length && total && curChar() && !(QF.from !== '' || QF.to !== '')) {
     const c = curChar(), done = questsAll().filter(isDone).length, na = questsAll().filter(x => !isDone(x) && !availX(x)).length;
     return opt + (QMODE === 'avail' ? `<p class="empty">Доступних завдань немає.${done ? ` Виконано: ${done}.` : ''}${na ? ` Ще ${na} недоступні зараз (рівень, клас, стать, культивація чи попередній квест) — вони з’являться, коли стануть доступні.` : ''}</p>` : '<p class="empty">Виконаних завдань тут ще немає.</p>');
@@ -1245,7 +1249,7 @@ const npcListHtml = f => {
 };
 function turnHtml() {   // у картці НПС: квести, які тут здають, але видають в іншого
   if (!sel || sel.kind !== 'n') return '';
-  const t = npcs.get(sel.id).turn.filter(x => okFor(x) && !isHid(x) && (!curChar() || modePass(x)));      // ті самі «Доступні» / «Виконані», що й у списку
+  const t = qFilter(turnAll());      // ті самі рівні й «Доступні» / «Виконані», що й у списку
   return t.length ? `<p class="sep">Здати тут (${t.length})</p><ul class="qs">${t.map(qItem).join('')}</ul>` : '';
 }
 // данжі, вхід у які в цих локаціях світу (D.maps[].gate), — кнопки переходу
@@ -1299,7 +1303,7 @@ function select(kind, id, focus, fromBack = false) {
     (kind === 'all' ? `<button role="tab" aria-selected="${tab === 'n'}" data-t="n" class="${tab === 'n' ? 'on' : ''}">Що далі</button>` : '') + `</div>` +
     (tab === 'n' ? '' : tab === 'q' ? qfHtml() : tfHtml(cs)) +
     `<div id="tab">${tab === 'n' ? nextTabHtml() : tab === 'q' ? questsTab(qs) + turnHtml() : titlesTab(cs)}</div>`;
-  if (tab === 'q' && qfOn()) { const n = $('#qfcnt'); if (n) n.textContent = `показано ${qFilter(qs).length} з ${qs.length}`; }
+  if (tab === 'q' && qfOn()) { const n = $('#qfcnt'); if (n) n.textContent = `показано ${qFilter(withTurn(qs)).length} з ${withTurn(qs).length}`; }
   if (kind === 'all') marks.clearLayers(); else drawMarks(tab === 'q' ? qFilter(qs) : qs, cs);      // у «Всіх завданнях» тисячі квестів: точки на мапі не малюємо
   selMob = [];
   if (kind === 'm') for (const p of mobs.get(id).pts) {     // вибраний моб: яскрава точка з білим ободом (фонові точки при цьому тьмяніють)
