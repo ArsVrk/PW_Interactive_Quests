@@ -219,6 +219,8 @@ li.par{list-style:none;border-left:3px solid var(--acc);margin:4px 0 4px 2px;pad
 #cfg,#chars{position:absolute;right:0;top:48px;width:280px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:12px 14px 10px;box-shadow:var(--shadow)}
 #cfg[hidden],#chars[hidden]{display:none}
 #cfg{right:auto;left:0}
+#chars .live{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700;cursor:pointer}#chars .live input{width:18px;height:18px}
+#charbtn.live::after{content:'●';margin-left:6px;font-size:11px;color:var(--mute)}#charbtn.live.liveok::after{color:#3ecf8e}
 .chead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.chead .cfgh{margin:0}
 .qhelp{width:26px;height:26px;flex:none;border-radius:50%;border:1px solid var(--line);background:none;color:var(--mute);font:700 14px "PT Sans",sans-serif;cursor:pointer}.qhelp:hover{background:var(--chip);color:var(--ink)}
 @media (pointer:coarse){.qhelp{width:36px;height:36px}}
@@ -887,9 +889,9 @@ function copyText(txt, label) {
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(ok, fallback); else fallback();
 }
 let toastT = 0;
-function toast(msg) {
+function toast(msg, ms = 1600) {
   let el = $('#toast'); if (!el) { el = Object.assign(document.createElement('div'), {id: 'toast'}); el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.append(el); }
-  el.textContent = msg; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1600);
+  el.textContent = msg; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), ms);
 }
 const btnXY = p => `<button class="cd" data-x="${p[0]}" data-z="${p[1]}" title="Клік — скопіювати координати й показати на мапі">${mapXY(p)}</button>`;
 // моб у цілі: «вбити Моб (рів. 2) ×N» і/або «добути Предмет ×5 ← Моб (рів. 2)»; кількість предмета — скільки треба набрати, а не рівень моба
@@ -2076,7 +2078,7 @@ function updateChar() {
   $('#charname').textContent = c ? c.name : 'Без персонажа';
   $('#charbtn').classList.toggle('none', !c);      // на телефоні без персонажа — лише значок
   if (D && c) { const st = stats(c); $('#charstat').textContent = `✓${st.q} · 🏆${st.t}`; } else $('#charstat').textContent = '';
-  renderChars();
+  if (!charForm) renderChars();
 }
 // --- перенос персонажа на інший пристрій: посилання або QR-код із даними (без акаунтів і сховищ).
 // Дані лежать після «#» адреси, тож нікуди не надсилаються. Формат (стиснутий deflate-raw, потім base64url):
@@ -2151,6 +2153,84 @@ async function importLinkFromHash() {
     toast(`Імпортовано персонажа «${c.name}»`);
   } catch (e) { toast('Не вдалося прочитати посилання персонажа: ' + (e && e.message || e)); }
 }
+// --- живе оновлення: програма для ПК віддає прогрес із гри сторінці на тому ж комп’ютері; вмикається лише вручну
+const LIVE_URL = 'http://127.0.0.1:47615/live';      // той самий порт, що в програмі
+const liveCan = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);      // на телефоні програми нема
+let liveOn = false, liveOk = false, liveAt = '', liveT = 0, liveBusy = false;
+const liveSeen = new Map();      // що програма віддала минулого разу: позначки на сайті міняються лише тоді, коли щось змінилось у грі
+try { liveOn = liveCan && localStorage.getItem('pw-live') === '1'; } catch (e) {}
+const liveText = () => liveOk ? `● Прогрес береться з програми · ${liveAt}. Позначки цих персонажів ідуть із гри.`
+  : '○ Чекаю на програму: увімкніть у ній «Живе оновлення сайту». Якщо браузер спитає дозвіл на з’єднання з цим комп’ютером, дозвольте.';
+function liveShow() {
+  const b = $('#charbtn'); b.classList.toggle('live', liveOn); b.classList.toggle('liveok', liveOn && liveOk);
+  const el = $('#livest'); if (el) el.textContent = liveText();
+}
+function setLive(on) {
+  liveOn = on; liveOk = false; liveSeen.clear();
+  try { localStorage.setItem('pw-live', on ? '1' : '0'); } catch (e) {}
+  liveShow(); if (!$('#chars').hidden && !charForm) renderChars();
+  if (on) liveTick(); else clearTimeout(liveT);
+}
+// посилання «…#live» — кнопка «Відкрити сайт» у програмі
+function liveFromHash() {
+  if (location.hash !== '#live') return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (liveCan) { setLive(true); toast('Живе оновлення увімкнено', 3000); }
+  return true;
+}
+async function liveTick() {
+  clearTimeout(liveT);
+  if (!liveOn || liveBusy || !window.autoFor) return;      // window.autoFor з’являється, коли завантажились дані
+  if (!document.hidden) {
+    liveBusy = true;
+    try {
+      const r = await fetch(LIVE_URL, {cache: 'no-store', signal: AbortSignal.timeout?.(30000)});
+      const j = await r.json();
+      if (liveOn) { liveOk = true; liveAt = new Date().toLocaleTimeString('uk'); applyLive(j.list || []); }
+    } catch (e) { liveOk = false; }
+    liveBusy = false; liveShow();
+  }
+  if (liveOn) liveT = setTimeout(liveTick, 5000);
+}
+addEventListener('visibilitychange', () => { if (!document.hidden) liveTick(); });      // повернулись із гри — одразу свіжі дані
+function applyLive(list) {
+  let changed = false, save = false; const news = [];
+  const key = x => JSON.stringify([x.cls, x.sex, x.lvl, x.cult || '', x.cultv ?? '', Object.keys(x.q).sort(), Object.keys(x.t).sort()]);
+  for (const r of list) {
+    if (!r || typeof r.name !== 'string' || typeof r.cls !== 'number' || !r.q) continue;
+    const name = r.name.slice(0, 24), sig = JSON.stringify([r.cls, r.sex, r.lvl, r.cult, r.cultv, r.q, r.t]);
+    let c = store.list.find(x => x.id === r.id) || store.list.find(x => x.name === name);
+    if (c && liveSeen.get(name) === sig) { if (Number.isFinite(r.xp) && c.xp !== r.xp) { c.xp = r.xp; save = true; } continue; }
+    if (c && !Object.keys(r.q).length && Object.keys(c.q).length > 20) continue;      // порожній список — гра ще вантажиться
+    liveSeen.set(name, sig);
+    const v = {cls: r.cls, sex: r.sex === 2 ? 2 : 1, lvl: Math.max(1, Math.min(105, +r.lvl || 105)), q: {...r.q}, t: {...r.t}};
+    for (const [id] of window.autoFor(r.cls)) v.q[id] = 1;
+    if (r.cult === 'heaven' || r.cult === 'hell') v.cult = r.cult;
+    if (Number.isFinite(r.cultv)) v.cultv = r.cultv;
+    if (Number.isFinite(r.xp)) v.xp = r.xp;
+    if (!c) { store.list.push({id: String(r.id || 'c' + Date.now().toString(36)), name, cult: '', ...v}); changed = true; news.push(`Додано персонажа «${name}» з гри`); continue; }
+    if (key(c) === key({...c, ...v})) { Object.assign(c, v); save = true; continue; }
+    const done = Object.keys(v.q).filter(i => !c.q[i]);
+    if (done.length) news.push(`${name}: виконано ` + done.slice(0, 3).map(i => `«${(questById.get(+i) || QK.get(+i) || {n: '№ ' + i}).n}»`).join(', ') + (done.length > 3 ? ` і ще ${done.length - 3}` : ''));
+    Object.assign(c, v); changed = true;
+  }
+  if (!store.cur && store.list.length) { store.cur = store.list[0].id; changed = true; }
+  if (changed || save) saveStore();
+  if (!changed) return;
+  liveRefresh();
+  if (news.length) toast(news.join(' · '), 6000);
+}
+// перемалювати лише те, що показує прогрес: вибране, відкритий квест, прокрутка й мапа лишаються на місці
+function liveRefresh() {
+  setMe(); updateChar();
+  if (sel && sel.kind === 'route') return;
+  const box = $('#list'), sc = box.scrollTop, quest = curQuest, step = curStep;
+  if (!sel) listView($('#find').value);
+  else if (sel.kind === 'all' && tab === 'n') select('all', 0, false, true);
+  else if (tab === 'q') { marks.clearLayers(); rerenderQuests(); if (quest) document.querySelector(`.qs>li[data-q="${quest}"]`)?.classList.add('on'); }
+  else { rerenderTitles(); if (step) { const [c, k] = step.split('.'); document.querySelector(`li.step[data-c="${c}"][data-k="${k}"]`)?.classList.add('on'); } }
+  box.scrollTop = sc;
+}
 async function showQr(c) {
   $('#qrbox')?.remove();
   const link = await charToLink(c);
@@ -2181,11 +2261,12 @@ function showGuide() {
     `<li><b>Скачайте програму на комп'ютер з грою</b><div class="cact"><a class="dl pri" href="${EXE_URL}">⬇ Скачати програму (25 МБ)</a></div>` +
       `<p>Файл PW_Quest_Progress.exe з'явиться в «Завантаженнях». Якщо браузер перепитає — залиште його. Встановлювати нічого не треба.</p></li>` +
     `<li><b>Зайдіть у грі персонажем і запустіть скачаний файл</b><p>Якщо Windows покаже синє вікно із застереженням, натисніть «Докладніше» → «Все одно запустити» (у російській Windows — «Подробнее» → «Выполнить в любом случае»).</p></li>` +
-    `<li><b>У програмі натисніть «Зчитати з гри»</b>${shot('app-read.webp', 1000, 700, 'Вікно програми: кнопка «Зчитати з гри» ліворуч унизу')}` +
+    `<li><b>У програмі натисніть «Зчитати з гри» й погодьтесь</b>${shot('app-read.webp', 1000, 700, 'Вікно програми: кнопка «Зчитати з гри» ліворуч унизу')}` +
       `<p class="note">Якщо програма пише, що не вдалося відкрити процес, запустіть її від імені адміністратора (права кнопка миші на файлі).</p></li>` +
     `<li><b>Відкрийте свого персонажа на сайті</b><p>На телефоні: наведіть камеру на QR-код (②). На цьому ж комп'ютері: натисніть «Відкрити на сайті» (③).</p>${shot('app-qr.webp', 720, 540, 'Вікно програми після зчитування: QR-код і кнопка «Відкрити на сайті»')}</li>` +
     `</ol>` +
     `<p>Готово: персонаж з виконаними квестами й титулами з'явиться вгорі сторінки. Програма лише читає прогрес і нічого в грі не змінює. Щоб оновити його пізніше, повторіть кроки 3 і 4.</p>` +
+    `<p>Щоб прогрес оновлювався сам, поки ви граєте: увімкніть у програмі «Живе оновлення сайту» й натисніть там «Відкрити сайт» (на тому ж комп’ютері).</p>` +
     `<h4>Без програми</h4><p>Створіть персонажа самі й відмічайте виконані квести вручну.</p><div class="cact"><button data-g="char">Створити вручну</button><button class="pri" data-g="close">Зрозуміло</button></div>` +
     `</div></div>`);
   $('#guide').onclick = e => {
@@ -2250,6 +2331,7 @@ function renderChars() {
     '<div class="cact"><button data-ca="export" title="Зберегти персонажів і прогрес у файл"' + (store.list.length ? '' : ' disabled') + '>⬇ У файл</button><button data-ca="import" title="Додати персонажів із файлу">⬆ З файлу</button></div>' +
     '<div class="cact"><a class="dl" href="https://github.com/ArsVrk/PW_Interactive_Quests/releases/latest/download/PW_Quest_Progress.exe" title="Програма для Windows: бере прогрес персонажів з гри й показує QR-код для телефона">⬇ Програма для ПК (Windows)</a></div>' +
     '<p class="note">Програма сама бере прогрес із запущеної гри й показує QR-код: наведіть камеру телефона — персонаж з’явиться тут. Файл вручну не потрібен.</p>' +
+    (liveCan ? `<label class="live"><input type="checkbox" data-live${liveOn ? ' checked' : ''}> Живе оновлення з програми</label>` + (liveOn ? `<p class="note" id="livest">${liveText()}</p>` : '') : '') +
     '<p class="note">Прогрес зберігається лише в цьому браузері. Збережіть його у файл, щоб не втратити після очищення браузера чи перенести на інший пристрій.</p>';
 }
 $('#chars').addEventListener('click', e => {
@@ -2279,6 +2361,7 @@ $('#chars').addEventListener('click', e => {
   }
   renderChars();
 });
+$('#chars').addEventListener('change', e => { if (e.target.matches('[data-live]')) setLive(e.target.checked); });
 $('#charbtn').onclick = e => {
   const o = $('#chars').hidden; $('#chars').hidden = !o; e.currentTarget.setAttribute('aria-expanded', o);
   if (o) { $('#cfg').hidden = true; charForm = null; renderChars(); }      // і без персонажа спершу меню: там є імпорт із файлу й програма
@@ -2349,9 +2432,10 @@ fetch('data.json', {cache: 'no-cache'}).then(r => r.json()).then(d => {
   D.regions.sort((a, b) => (b.properties.chains.length > 0) - (a.properties.chains.length > 0) || (a.properties.chains[0] ?? 99) - (b.properties.chains[0] ?? 99) || a.properties.name.localeCompare(b.properties.name, 'uk'));
   map.on('zoomend', restyle); map.on('zoomend', applyMaxBounds); addEventListener('resize', applyMaxBounds); applyCfg();
   drawRoute();
-  const byLink = /^#c=/.test(location.hash);      // зайшли за QR / посиланням персонажа — інструкція вже не потрібна
-  importLinkFromHash().then(() => { if (!applyHash()) listView(); if (!byLink) firstGuide(); });
-  addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) importLinkFromHash().then(refresh); else applyHash(); });
+  const byLink = /^#(c=|live$)/.test(location.hash);      // зайшли за QR / посиланням персонажа / з програми — інструкція вже не потрібна
+  liveFromHash();
+  importLinkFromHash().then(() => { if (!applyHash()) listView(); if (!byLink) firstGuide(); liveShow(); liveTick(); });
+  addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) importLinkFromHash().then(refresh); else if (!liveFromHash()) applyHash(); });
 }).catch(e => { $('#list').innerHTML = `<p class="empty">Не вдалося завантажити дані: ${esc(e)}</p>`; });
 }
 // офлайн: кеш бібліотек, шрифтів і тайлів; дані оновлюються, коли є мережа

@@ -1,11 +1,12 @@
 {
  "format": 1,
- "updated": "2026-12-21",
+ "updated": "2026-12-25",
  "min_app": "1.0.0",
- "app": "1.1.0",
+ "app": "1.2.0",
  "builds": [
   "6B03574B",
-  "6B1F0313"
+  "6B1F0313",
+  "6B2CA7F5"
  ],
  "signatures": {
   "engine": {
